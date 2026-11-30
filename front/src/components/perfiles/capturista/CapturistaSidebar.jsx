@@ -1,10 +1,10 @@
 import { CAPTURA_MEDICIONES } from './candados';
 import { CATEGORIAS } from './categorias';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   History, LogOut, CircleHelp, CornerUpLeft, PencilLine, Hourglass, ClipboardList, PanelLeftOpen, PanelLeftClose,
-  ShieldCheck, Paperclip, Library, Briefcase, UploadCloud, RefreshCw, Search, ChevronRight, ChartColumn, ArrowRight, UserCheck,
+  ShieldCheck, Paperclip, Library, Briefcase, UploadCloud, RefreshCw, Search, ChevronRight, ChartColumn, ArrowRight, Maximize2, Trash2,
 } from 'lucide-react';
 import { cerrarSesion } from '../../../lib/sesim/sesion';
 import { ESTATUS_CAPA } from '../../../lib/sesim/capas';
@@ -101,8 +101,28 @@ export function Catalogo({ arbol, activas, onAlternarCapa, onActualizarCapa, Acc
   );
 }
 
+/** La subida que está a medias (asistente abierto o minimizado). Vive en memoria del navegador: si se recarga la página se pierde. */
+export function TarjetaSubida({ subida, onContinuar, onDescartar }) {
+  if (!subida) return null;
+  return (
+    <div className="cap-subida-curso" role="group" aria-label="Subida en curso">
+      <span className="cap-marca" aria-hidden="true"><PencilLine size={16} /></span>
+      <div className="cap-subida-curso__txt">
+        <span className="cap-tipo">Subida en curso{subida.minimizada ? ' · minimizada' : ''}</span>
+        <strong>{subida.titulo && subida.titulo !== 'Capa nueva' ? subida.titulo : (subida.modo === 'actualizar' ? 'Actualización de capa' : 'Capa nueva sin título todavía')}</strong>
+        <span>{subida.modo === 'actualizar' ? 'Actualización' : 'Capa nueva'} · paso {subida.paso} de {subida.total}</span>
+        <small>Aún no se guarda: si recargas la página se pierde.</small>
+      </div>
+      <div className="cap-subida-curso__botones">
+        {subida.minimizada && <button type="button" className="btn-base btn-primary" onClick={onContinuar}><Maximize2 size={14} aria-hidden="true" /> Continuar</button>}
+        <button type="button" className="btn-base btn-secondary cap-subida-curso__descartar" onClick={onDescartar}><Trash2 size={14} aria-hidden="true" /> Descartar</button>
+      </div>
+    </div>
+  );
+}
+
 /** Pestaña «Mi mesa de trabajo»: se elige el estado y se ve qué significa y qué sigue. */
-function Mesa({ lista, onAbrirRechazos }) {
+function Mesa({ lista, onAbrirRechazos, subida, onContinuarSubida, onDescartarSubida }) {
   const [elegido, setElegido] = useState(null);
   const cuenta = (id) => lista[id].length;
   const primero = ESTADOS.find((e) => cuenta(e.id) > 0)?.id ?? 'devuelta';
@@ -110,6 +130,7 @@ function Mesa({ lista, onAbrirRechazos }) {
   const est = ESTADOS.find((e) => e.id === sel);
   return (
     <>
+      <TarjetaSubida subida={subida} onContinuar={onContinuarSubida} onDescartar={onDescartarSubida} />
       <p className="cap-ayuda">Todo lo que subes pasa por estos estados. Elige uno para ver qué significa y qué sigue.</p>
       <div className="cap-estados" role="tablist" aria-label="Estado del trabajo">
         {ESTADOS.map(({ id, titulo, Icono }) => (
@@ -134,11 +155,15 @@ function Mesa({ lista, onAbrirRechazos }) {
 export default function CapturistaSidebar({
   abierto, setAbierto, esMovil, sesion, catalogo, mediciones, periodosPorId, evidencias = [], seleccion,
   rechazosCapas = [], capasMias = [], arbol, activas, onAlternarCapa,
-  onSubirCapa, onActualizarCapa, onReclamarCapa, onNueva, onSeleccionar, onRechazos, onGuia, pestanaInicial = 'catalogo',
+  onSubirCapa, onActualizarCapa, subida = null, onContinuarSubida, onDescartarSubida, onNueva, onSeleccionar, onRechazos, onGuia, pestanaInicial = 'catalogo',
 }) {
   const navigate = useNavigate();
   const [pestana, setPestana] = useState(pestanaInicial);
   const unidades = catalogo?.unidades;
+  // Al minimizar una subida, el panel te lleva a «Mi mesa de trabajo», donde aparece como «Subida en curso» con Continuar / Descartar.
+  const minimizada = !!subida?.minimizada;
+  // En móvil el panel taparía el mapa: solo se cambia de pestaña; la píldora «Subida en curso» queda sobre el mapa.
+  useEffect(() => { if (minimizada) { setPestana('mesa'); if (!esMovil) setAbierto(true); } }, [minimizada, esMovil, setAbierto]);
   const conEvidencia = useMemo(() => new Set(evidencias.filter((e) => e.vigente).map((e) => e.id_medicion)), [evidencias]);
 
   // Capas y mediciones se reparten en los mismos estados.
@@ -171,13 +196,12 @@ export default function CapturistaSidebar({
         <span className="cap-insignia" aria-hidden="true"><ClipboardList size={24} /></span>
         <button type="button" className="cap-riel__btn cap-riel__btn--activo cap-subir" onClick={() => onSubirCapa()} disabled={!catalogo} title="Subir capa" aria-label="Subir capa"><UploadCloud size={20} /></button>
         <button type="button" className="cap-riel__btn cap-actualizar" onClick={() => onActualizarCapa()} disabled={!catalogo} title="Actualizar capa" aria-label="Actualizar capa"><RefreshCw size={20} /></button>
-        {onReclamarCapa && <button type="button" className="cap-riel__btn cap-reclamar" onClick={onReclamarCapa} title="Reclamar capa sin dueño" aria-label="Reclamar capa sin dueño"><UserCheck size={20} /></button>}
         {CAPTURA_MEDICIONES && <button type="button" className="cap-riel__btn cap-nuevo-med" onClick={onNueva} disabled={!catalogo} title="Capturar medición" aria-label="Capturar medición"><ChartColumn size={20} /></button>}
         <button type="button" className="cap-riel__btn cap-toggle" onClick={() => setAbierto(true)} title="Abrir mi panel" aria-label="Abrir mi panel"><PanelLeftOpen size={20} /></button>
         <div className="cap-pestanas cap-pestanas--riel">
           <button type="button" className="cap-riel__btn" onClick={() => { setPestana('catalogo'); setAbierto(true); }} title="Catálogo de capas" aria-label="Catálogo de capas"><Library size={20} /></button>
-          <button type="button" className="cap-riel__btn" onClick={() => { setPestana('mesa'); setAbierto(true); }} title={`Mi mesa de trabajo · por atender: ${nAtender}`} aria-label={`Mi mesa de trabajo, por atender: ${nAtender}`}>
-            <Briefcase size={20} />{nAtender > 0 && <span className="cap-riel__n">{nAtender}</span>}
+          <button type="button" className="cap-riel__btn" onClick={() => { setPestana('mesa'); setAbierto(true); }} title={`Mi mesa de trabajo · por atender: ${nAtender}${subida ? ' · subida en curso' : ''}`} aria-label={`Mi mesa de trabajo, por atender: ${nAtender}${subida ? ', con una subida en curso' : ''}`}>
+            <Briefcase size={20} />{nAtender + (subida ? 1 : 0) > 0 && <span className="cap-riel__n">{nAtender + (subida ? 1 : 0)}</span>}
           </button>
         </div>
         <span className="cap-riel__sep" />
@@ -212,12 +236,6 @@ export default function CapturistaSidebar({
           <RefreshCw size={20} aria-hidden="true" />
           <span><strong>Actualizar capa</strong><small>Sube la versión nueva de una capa y justifica el cambio.</small></span>
         </button>
-        {onReclamarCapa && (
-        <button type="button" className="cap-accion-card cap-reclamar" onClick={onReclamarCapa}>
-          <UserCheck size={20} aria-hidden="true" />
-          <span><strong>Reclamar capa sin dueño</strong><small>Toma un borrador que nadie ha dado de alta, para completarlo y enviarlo a revisión.</small></span>
-        </button>
-        )}
         {CAPTURA_MEDICIONES && (
         <button type="button" className="cap-accion-card cap-nuevo-med" onClick={onNueva} disabled={!catalogo}>
           <ChartColumn size={20} aria-hidden="true" />
@@ -232,13 +250,13 @@ export default function CapturistaSidebar({
             <Library size={16} aria-hidden="true" className="cap-pestana__ico" /> Catálogo
           </button>
           <button type="button" role="tab" aria-selected={pestana === 'mesa'} className={`cap-pestana${pestana === 'mesa' ? ' cap-pestana--activa' : ''}`} onClick={() => setPestana('mesa')}>
-            <Briefcase size={16} aria-hidden="true" className="cap-pestana__ico" /> Mi mesa de trabajo {nAtender > 0 && <span className="cap-pestana__n" aria-label={`${nAtender} por atender`}>{nAtender}</span>}
+            <Briefcase size={16} aria-hidden="true" className="cap-pestana__ico" /> Mi mesa de trabajo {nAtender + (subida ? 1 : 0) > 0 && <span className="cap-pestana__n" aria-label={`${nAtender + (subida ? 1 : 0)} por atender`}>{nAtender + (subida ? 1 : 0)}</span>}
           </button>
         </div>
 
         <div className={`cap-carpeta cap-carpeta--${pestana === 'catalogo' ? 'explorar' : 'mesa'}`} role="tabpanel">
           {pestana === 'catalogo' && <Catalogo arbol={arbol} activas={activas} onAlternarCapa={onAlternarCapa} onActualizarCapa={onActualizarCapa} />}
-          {pestana === 'mesa' && <div className="cap-mesa"><Mesa lista={lista} onAbrirRechazos={onRechazos} /></div>}
+          {pestana === 'mesa' && <div className="cap-mesa"><Mesa lista={lista} onAbrirRechazos={onRechazos} subida={subida} onContinuarSubida={onContinuarSubida} onDescartarSubida={onDescartarSubida} /></div>}
         </div>
       </div>
 

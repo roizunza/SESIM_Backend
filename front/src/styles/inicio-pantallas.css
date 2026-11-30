@@ -1,0 +1,100 @@
+/*
+ * Inicio por pantallas. En escritorio (≥ 1101 px de ancho y ≥ 560 px de alto) cada bloque marcado con `data-pantalla` cabe completo en la
+ * ventana, sin desplazarse dentro de él: es lo que recorren las flechas de la derecha (FlechasPantallas). Los bloques más altos se
+ * parten o se compactan con medidas que dependen del alto de la ventana (vh). En pantallas angostas o bajas Inicio vuelve a fluir normal.
+ *
+ * --util = alto de ventana que queda libre bajo la cabecera y el índice flotante de secciones.
+ */
+@media (min-width: 1101px) and (min-height: 560px) {
+html { --util: calc(100dvh - var(--alto-cabecera, 61px) - 64px); }
+
+.inicio-page [data-pantalla] {
+    box-sizing: border-box; min-height: var(--util);
+    display: flex; flex-direction: column; justify-content: center;
+    scroll-snap-align: start; scroll-margin-top: calc(var(--alto-cabecera, 61px) + 56px);
+    /* Hueco bajo la pantalla: al llegar a la siguiente, lo de arriba queda oculto tras la cabecera y no asoma bajo el índice flotante. */
+    margin-bottom: 56px;
+  }
+  .inicio-page .mj__cuerpo[data-pantalla], .inicio-page .estr__paso[data-pantalla] { margin-bottom: 56px; }
+  .inicio-page .mj__cuerpo[data-pantalla] { display: grid; }
+  /* Las secciones ya no se separan con huecos grandes: la separación es la propia pantalla. */
+.inicio-page .mj,
+  .inicio-page .estr { gap: 0; }
+.inicio-page .mj-traza { margin-top: 0; }
+.inicio-page .estr__hilo { gap: 0; margin-top: 0; }
+.inicio-page .estr__hilo::before { top: 0; bottom: 0; }
+.inicio-page .estr__nodo { top: calc(50% - var(--nodo-desfase, 0px)); }
+
+  /* Visión: título y principios en una pantalla; jerarquía de la movilidad en la siguiente. */
+.inicio-page .seccion-inicio.vision { gap: 0; }
+.inicio-page .vision__intro { gap: 22px; }
+.inicio-page .vision__jerarquia { justify-content: center; }
+.inicio-page .vision__jerarquia .jer {
+    display: grid; align-items: start; column-gap: clamp(18px, 2.4vw, 40px); row-gap: clamp(8px, 1.4vh, 14px);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-areas: 'cab info' 'esc info' 'nota nota';
+  }
+.inicio-page .vision__jerarquia .jer__cabecera { grid-area: cab; }
+.inicio-page .vision__jerarquia .jer__escalera { grid-area: esc; --alto: clamp(230px, 38vh, 380px); }
+.inicio-page .vision__jerarquia .jer__eje { display: none; }
+.inicio-page .vision__jerarquia .jer__info { grid-area: info; align-self: stretch; }
+.inicio-page .vision__jerarquia .jer__nota { grid-area: nota; }
+.inicio-page .vision__jerarquia .jer__ficha { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.inicio-page .vision__jerarquia .jer__ficha-cuerpo:has(.jer__aclara) { grid-template-columns: minmax(0, 1fr); }
+
+  /* Principios de la visión: tres píldoras apiladas; la elegida se abre y muestra su texto completo sin recortarlo. */
+  .inicio-page .ejes { flex-direction: column; border-radius: 34px; }
+  .inicio-page .eje { flex: 0 0 auto; width: 100%; border-radius: 28px; }
+  .inicio-page .eje--activo { flex: 1 1 auto; }
+  .inicio-page .eje__cuerpo { padding: 8px 18px 8px 0; }
+  .inicio-page .eje__texto { font-size: var(--t-de); }
+
+  /* Marco jurídico: título y lema arriba; pirámide a la izquierda y ficha del peldaño (con su propio desplazamiento) a la derecha. */
+.inicio-page .mj__cuerpo {
+    grid-template-columns: minmax(380px, 0.9fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto minmax(0, 1fr); row-gap: 0; align-content: center;
+  }
+.inicio-page .mj__cab { grid-column: 1; grid-row: 1; margin-bottom: 8px; }
+.inicio-page .mj__lema { grid-column: 2; grid-row: 1; align-self: end; margin: 0 0 8px; font-size: var(--t-cu); line-height: 1.5; }
+.inicio-page .mj__escala { grid-column: 1; grid-row: 2; align-self: end; margin-bottom: 6px; }
+.inicio-page .mj__tabs { grid-column: 2; grid-row: 2; }
+.inicio-page .mj__izq { grid-column: 1; grid-row: 3; gap: 8px; }
+.inicio-page .mj__tarjeta { grid-column: 2; grid-row: 3; min-height: 0; }
+.inicio-page .mj .piramide { gap: 4px; }
+.inicio-page .piramide__peldano { min-height: clamp(42px, 6.2vh, 58px); padding: 4px 44px; }
+.inicio-page .piramide__titulo { font-size: var(--t-cu); line-height: 1.15; }
+.inicio-page .piramide__subtitulo { font-size: var(--t-nota); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.inicio-page .piramide__num { left: 12px; font-size: var(--t-cu); }
+.inicio-page .piramide__escala { right: 10px; width: 24px; height: 24px; }
+.inicio-page .piramide__fila--activa .piramide__peldano { transform: scale(1.02); }
+.inicio-page .mj__fuente { margin-top: 2px; padding: 8px 12px; font-size: var(--t-nota); line-height: 1.45; }
+.inicio-page .mj__transicion { padding-top: 26px; }
+.inicio-page .mj-traza { gap: 12px; }
+
+  /* Estrategias: encabezado y cinco estrategias; clasificación; lectura por estrategia y cierre. */
+.inicio-page .estr-pastilla { min-height: clamp(300px, 40vh, 400px); padding: clamp(22px, 3.4vh, 40px) 16px clamp(16px, 2.4vh, 24px); }
+.inicio-page .estr__sinopsis { margin-bottom: 10px; }
+.inicio-page .estr__cierre { margin-top: 18px; padding: 14px 22px; }
+}
+
+/* Ventanas bajas (portátiles 1366×768 y menos): se aprieta un poco más lo que más ocupa. */
+@media (min-width: 1101px) and (min-height: 560px) and (max-height: 780px) {
+.inicio-page .mj__lema { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.inicio-page .piramide__peldano { min-height: clamp(40px, 5.8vh, 52px); }
+.inicio-page .estr__sinopsis { display: none; }
+.inicio-page .vision__jerarquia .jer__intro { font-size: var(--t-nota); }
+}
+
+/* Ventanas muy bajas (1280×720): Marco jurídico se compacta un poco más. */
+@media (min-width: 1101px) and (min-height: 560px) and (max-height: 740px) {
+  .inicio-page .mj__lema { -webkit-line-clamp: 2; line-clamp: 2; }
+  .inicio-page .mj__escala { gap: 2px 12px; flex-wrap: nowrap; }
+  .inicio-page .mj__escala-op, .inicio-page .mj__escala-rotulo { font-size: var(--t-de); }
+  .inicio-page .piramide__peldano { min-height: 38px; padding: 3px 40px; }
+  .inicio-page .piramide__titulo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inicio-page .piramide__fila:not(.piramide__fila--activa) .piramide__subtitulo { display: none; }
+  .inicio-page .mj__fuente { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inicio-page .mj__pie { margin-top: 10px; padding-top: 10px; padding-bottom: 10px; }
+  .inicio-page .mj__pasos button { padding: 8px 14px; }
+  .inicio-page .mj__cambiar { padding: 10px 16px; }
+}

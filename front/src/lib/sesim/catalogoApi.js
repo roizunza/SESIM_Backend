@@ -33,9 +33,6 @@ export const dictaminarCapa = (id, decision, comentario = null) =>
 export const vincularCapaIndicador = (capa, indicador) => rpc('fn_vincular_capa_indicador', { p_capa: capa, p_indicador: indicador });
 export const quitarCapaIndicador = (capa, indicador) => rpc('fn_quitar_capa_indicador', { p_capa: capa, p_indicador: indicador });
 export const bajaCapa = (id, activo = false) => rpc('fn_baja_capa', { p_id: id, p_activo: activo });
-/** Bloque A (F-01). Solo el Capturista: borradores sin creador (sembrados u huérfanos) que puede reclamar; gana la primera solicitud. */
-export const capasReclamables = () => rpc('fn_capas_reclamables', {});
-export const reclamarCapa = (id) => rpc('fn_reclamar_capa', { p_id: id });
 /**
  * Bloque A: el navegador nunca escribe geometrías; sube el .gpkg a servicio-procesos, que las ingiere en UNA transacción
  * a nombre de la persona (reemplaza las anteriores del borrador, no las duplica). `soloValidar` corre todo y revierte.

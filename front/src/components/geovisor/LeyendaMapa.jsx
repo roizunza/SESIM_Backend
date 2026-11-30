@@ -78,7 +78,7 @@ export function FilaLeyenda({ capa, config }) {
     <div className="ig-simb">
       <div className="ig-simb__t">
         {una && <Muestra entrada={leyenda[0]} colorBase={capa.colorBase} />}
-        <b>{capa.titulo}</b> <code>{capa.id}</code>
+        <b>{capa.titulo}</b>{!capa.sinClave && <> <code>{capa.id}</code></>}
       </div>
       {!una && (
         <div className="ig-simb__l">
@@ -97,7 +97,7 @@ function LeyendaCapa({ capa, config, onAlternar, estatica }) {
     <div className={`leyenda-flotante-capa${config.simbologia ? '' : ' leyenda-flotante-capa--oculta'}`}>
       <div className="leyenda-flotante-fila">
         {!estatica && <Interruptor activo={config.simbologia} onCambio={onAlternar} etiqueta={`${config.simbologia ? 'Ocultar' : 'Mostrar'} simbología de ${capa.titulo}`} />}
-        <span className="leyenda-flotante-nombre">{capa.titulo} <span className="capa-id-chip">{capa.id}</span></span>
+        <span className="leyenda-flotante-nombre">{capa.titulo}{!capa.sinClave && <> <span className="capa-id-chip">{capa.id}</span></>}</span>
       </div>
       <MuestrasCapa capa={capa} config={config} />
     </div>

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  X, UploadCloud, ArrowLeft, ArrowRight, CheckCircle2, XCircle, Send, Save, Map as MapaIcono, Info, FileCheck2, Loader2, CircleDashed, FlaskConical,
+  X, UploadCloud, ArrowLeft, ArrowRight, CheckCircle2, XCircle, Send, Save, Crosshair, Info, FileCheck2, Loader2, CircleDashed, FlaskConical, Minimize2, Download, Lightbulb,
 } from 'lucide-react';
 import { guardarCapa, enviarCapaARevision, vincularCapaIndicador, subirGeometrias, guardarArchivoActualizacion } from '../../../lib/sesim/catalogoApi';
 import { useCatalogo } from '../../../lib/sesim/useCatalogo';
@@ -31,12 +31,36 @@ import './CapaCaptura.css';
  * transacción y a nombre de la persona; si se vuelve a subir un archivo corregido REEMPLAZA las geometrías del borrador (no las duplica).
  * El identificador de una capa nueva lo asigna el SERVIDOR (prefijo del grupo + siguiente número libre); aquí solo se muestra una vista previa.
  * Una actualización de capa vigente guarda el archivo en el servicio y viaja como propuesta; las geometrías entran al aprobarse.
+ *
+ * Panel acoplado (no modal): NO tapa ni desenfoca el mapa. Mientras se sube, la capa se ve en el mapa (vista previa automática en cuanto el
+ * archivo pasa la revisión) y las capas del catálogo se pueden encender como referencia. El estado de la subida vive MIENTRAS el componente
+ * esté montado: el layout lo mantiene montado y solo lo oculta al minimizar, así que minimizar no pierde nada (archivo, ficha ni paso).
+ * Al actualizar, la versión vigente de la capa se enciende sola como referencia para ver en el mismo mapa lo viejo contra lo nuevo.
+ * Identificador de los elementos: el sistema usa una columna válida del archivo (id, folio, clave, fid…) y, si no hay, numera 1..N; la persona no
+ * tiene que entender de columnas (queda una opción avanzada).
  */
 const GEOM_LEAFLET = { Punto: 'point', Línea: 'line', Polígono: 'polygon' };
 const PERIODICIDADES = ['Anual', 'Bienal', 'Quinquenal', 'Decenal', 'Irregular', 'No planeada'];
 const PASOS_LINAJE = ['Descarga de una fuente oficial', 'Captura o levantamiento en campo', 'Digitalización', 'Integración de varias fuentes', 'Homologación de atributos', 'Reproyección a EPSG:4326'];
 const MOTIVOS = ['Ampliación (se agregan elementos)', 'Depuración (se corrigen o quitan elementos)', 'Actualización de corte', 'Corrección de errores'];
 const UMBRAL_VARIACION = 0.2;
+export const IDENT_AUTO = '__auto__';   // el servicio numera los elementos 1..N
+const IDENT_PREFERIDAS = ['id_origen', 'id', 'ID', 'Id', 'cve', 'clave', 'folio', 'fid'];
+const BASE_PUBLICA = import.meta.env?.BASE_URL ?? '/';
+const PLANTILLAS = [['Puntos', 'plantilla_puntos.gpkg'], ['Líneas', 'plantilla_lineas.gpkg'], ['Polígonos', 'plantilla_poligonos.gpkg']];
+/** Columna que identificará a cada elemento: la primera válida (única y sin vacíos) entre las habituales; si no hay, numeración automática. */
+export const elegirIdentificador = (r) => IDENT_PREFERIDAS.find((c) => r?.columnas?.includes(c) && r.identificadores?.[c]?.bien) ?? IDENT_AUTO;
+const normalizar = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['las', 'los', 'del', 'por', 'con', 'una', 'para', 'capa'].includes(w));
+/** Títulos ya registrados que se parecen al que se escribe (misma idea con otras palabras): ayuda a no duplicar, no bloquea. */
+export const titulosParecidos = (titulo, capas, idIgnorar = null) => {
+  const a = new Set(normalizar(titulo));
+  if (a.size < 2) return [];
+  return capas.filter((c) => c.id !== idIgnorar).map((c) => {
+    const b = new Set(normalizar(c.titulo));
+    const comunes = [...a].filter((w) => b.has(w)).length;
+    return { c, sim: comunes / Math.max(1, Math.min(a.size, b.size)) };
+  }).filter((x) => x.sim >= 0.7).sort((x, y) => y.sim - x.sim).slice(0, 3).map((x) => x.c);
+};
 const DESTINOS = CATEGORIAS;
 
 const unicos = (lista) => [...new Set(lista.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -45,7 +69,7 @@ const moda = (lista) => { const m = new Map(); lista.forEach((x) => m.set(x, (m.
 const Req = () => <b className="cc-req" title="Obligatorio" aria-label="obligatorio">*</b>;
 const NotaObligatorio = () => <p className="cc-obl"><b className="cc-req" aria-hidden="true">*</b> Dato obligatorio: sin él la capa no se puede enviar.</p>;
 
-export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, catalogo, onClose, onGuardada, onVistaPrevia }) {
+export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, catalogo, visible = true, onClose, onMinimizar, onGuardada, onVistaPrevia, onResumen, onReferencia, onCentrar }) {
   const actualizar = modo === 'actualizar';
   const total = actualizar ? 3 : 4;
   const [paso, setPaso] = useState(actualizar && capaInicial ? 2 : 1);
@@ -94,10 +118,39 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
   // Solo nombres de institución breves: las citas bibliográficas largas del catálogo no son opciones de lista.
   const fuentes = useMemo(() => unicos(capas.map((c) => c.metadatos_extra?.fuente_origen)).filter((f) => f.length <= 90), [capas]);
   const tituloRepetido = capas.some((c) => c.id !== creada && c.titulo.trim().toLowerCase() === ficha.titulo.trim().toLowerCase());
+  const parecidos = useMemo(() => (tituloRepetido ? [] : titulosParecidos(ficha.titulo, capas, creada)), [ficha.titulo, capas, creada, tituloRepetido]);
+  const ejemplosTitulo = (destino.cat === 'estrategia' ? capasDelIndicador : capasDelGrupo).slice(0, 4);
+
+  // ---- Enlaces con el mapa y con el panel (el layout los recibe; el estado vive aquí) ----
+  const resumenRef = useRef(onResumen); resumenRef.current = onResumen;
+  const vistaRef = useRef(onVistaPrevia); vistaRef.current = onVistaPrevia;
+  const referenciaRef = useRef(onReferencia); referenciaRef.current = onReferencia;
+  const ultimaRevision = useRef(null);
+  useEffect(() => {
+    resumenRef.current?.({
+      modo, paso, total, terminada: !!estado.hecho,
+      titulo: actualizar ? (base ? `${base.id} · ${base.titulo}` : 'Actualizar una capa') : (ficha.titulo.trim() || 'Capa nueva'),
+      hayContenido: !estado.hecho && !!(archivo || ficha.titulo || ficha.proposito || ficha.notaLinaje || destino.cat || (actualizar && idBase && !capaInicial)),
+    });
+  }, [modo, paso, total, estado.hecho, actualizar, base, ficha.titulo, ficha.proposito, ficha.notaLinaje, archivo, destino.cat, idBase, capaInicial]);
+  // Vista previa automática: en cuanto el archivo pasa la revisión se dibuja en el mapa (solo se centra al cargar un archivo nuevo).
+  useEffect(() => {
+    if (!revision?.valido) { if (ultimaRevision.current) { ultimaRevision.current = null; vistaRef.current?.(null); } return; }
+    const centrar = ultimaRevision.current !== revision;
+    ultimaRevision.current = revision;
+    vistaRef.current?.({
+      capa: { id: '__previa__', titulo: (actualizar ? base?.titulo : ficha.titulo.trim()) || archivo?.name || 'Vista previa', categoria: destino.cat || base?.categoria || 'diagnostico',
+        tipo_geometria: revision.tipo, geom: GEOM_LEAFLET[revision.tipo] ?? 'polygon', estatus: 'borrador' },
+      geojson: revision.geojson, parcial: revision.vistaParcial, n: revision.n, centrar,
+    });
+  }, [revision, ficha.titulo, destino.cat, actualizar, base, archivo]);
+  useEffect(() => () => vistaRef.current?.(null), []);
+  // Al actualizar, la versión vigente se enciende como referencia para compararla con el archivo nuevo.
+  useEffect(() => { if (actualizar && base?.id) referenciaRef.current?.(base.id); }, [actualizar, base?.id]);
 
   // ---- Archivo ----
   const ident = revision?.identificadores?.[colId] ?? null;
-  const archivoOk = !!(revision?.valido && colId && ident?.bien);
+  const archivoOk = !!(revision?.valido && colId && (colId === IDENT_AUTO || ident?.bien));
   const previo = actualizar ? Number(base?.n_elementos ?? 0) : 0;
   const variacion = actualizar && previo > 0 && revision?.n ? Math.abs(revision.n - previo) / previo : 0;
   const fijar = (k) => (e) => setFicha((f) => ({ ...f, [k]: e.target.value }));
@@ -108,8 +161,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
     setArchivo(f); setRevisando(true);
     const r = await revisarGeoPackage(f, actualizar ? base?.tipo_geometria : null);
     setRevision(r); setRevisando(false);
-    const sugerida = ['id_origen', 'id', 'ID', 'fid', 'cve', 'clave', 'folio'].find((c) => r.columnas?.includes(c));
-    if (sugerida) setColId(sugerida);
+    if (r.valido) setColId(elegirIdentificador(r));
   };
 
   // ---- Qué falta (se muestra en el último paso; ahí se ve por qué un botón está apagado) ----
@@ -119,13 +171,13 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
     if (!base) faltan.push('Elegir la capa que se actualiza');
     if (enRevision) faltan.push('Esa capa está en revisión: espera el dictamen de la administración');
     if (propuestaPendiente) faltan.push('Esa capa ya tiene una actualización esperando dictamen');
-    if (!archivoOk) faltan.push('Subir un GeoPackage que pase la revisión y elegir su columna identificadora');
+    if (!archivoOk) faltan.push('Subir un GeoPackage que pase la revisión');
     if (!ficha.motivo) faltan.push('Elegir el motivo de la actualización');
     if (!ficha.corte) faltan.push('Indicar la nueva fecha de corte');
     if (ficha.justificacion.trim().length < 30) faltan.push(`Justificar la actualización (${ficha.justificacion.trim().length}/30 caracteres)`);
   } else {
     if (!destino.cat || !grupoDestino || (destino.cat === 'estrategia' && !indicador)) faltan.push('Elegir a dónde pertenece la capa');
-    if (!archivoOk) faltan.push('Subir un GeoPackage que pase la revisión y elegir su columna identificadora');
+    if (!archivoOk) faltan.push('Subir un GeoPackage que pase la revisión');
     if (ficha.titulo.trim().length < 5 || tituloRepetido) faltan.push('Un título de al menos 5 caracteres que no repita el de otra capa');
     if (!ficha.custodio || !ficha.fuente || !ficha.periodicidad || !ficha.corte) faltan.push('Completar custodio, fuente, periodicidad y fecha de corte');
     if (ficha.proposito.trim().length < 20) faltan.push(`Propósito de al menos 20 caracteres (${ficha.proposito.trim().length}/20)`);
@@ -202,12 +254,6 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
     }
   };
 
-  const verEnMapa = () => {
-    const c = actualizar ? base : { id: idNuevo || 'Vista previa', titulo: ficha.titulo || archivo?.name || 'Vista previa', categoria: destino.cat || 'diagnostico' };
-    onVistaPrevia?.({ capa: { ...c, tipo_geometria: revision.tipo, geom: GEOM_LEAFLET[revision.tipo] ?? 'polygon', estatus: 'borrador' }, geojson: revision.geojson, parcial: revision.vistaParcial, n: revision.n });
-    onClose();
-  };
-
   const nombres = actualizar ? ['Capa', 'Archivo', 'Justificación'] : ['Destino', 'Archivo', 'Ficha', 'Enviar'];
   const ultimo = paso === total;
 
@@ -241,8 +287,8 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
 
   return (
     <>
-      <div className="modal-drawer-overlay" onClick={onClose} />
-      <div className="modal-drawer cc-drawer" role="dialog" aria-modal="true" aria-labelledby="cc-titulo">
+      {/* Panel acoplado: sin fondo ni desenfoque, el mapa sigue a la vista y se puede usar. */}
+      <aside className={`modal-drawer cc-drawer${visible ? '' : ' cc-oculto'}`} role="complementary" aria-labelledby="cc-titulo" hidden={!visible}>
         <div className="modal-drawer-header">
           <div>
             <h3 id="cc-titulo" className="cc-titulo">{actualizar ? 'Actualizar una capa' : 'Subir una capa'}</h3>
@@ -250,7 +296,10 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
               {nombres.map((n, i) => <li key={n} className={i + 1 === paso ? 'cc-paso cc-paso--act' : i + 1 < paso ? 'cc-paso cc-paso--ok' : 'cc-paso'} aria-current={i + 1 === paso ? 'step' : undefined}>{i + 1}. {n}</li>)}
             </ol>
           </div>
-          <button type="button" className="btn-close-drawer" onClick={onClose} aria-label="Cerrar"><X size={20} /></button>
+          <div className="cc-cab-botones">
+            <button type="button" className="btn-close-drawer" onClick={onMinimizar} aria-label="Minimizar y seguir viendo el mapa" title="Minimizar: no pierdes nada, sigue en «Subida en curso»"><Minimize2 size={19} /></button>
+            <button type="button" className="btn-close-drawer" onClick={onClose} aria-label="Cerrar y descartar" title="Cerrar"><X size={20} /></button>
+          </div>
         </div>
 
         <div className="modal-drawer-content cc-cuerpo">
@@ -331,13 +380,23 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                     <label className="cc-campo"><span className="cc-et">Archivo de la capa<Req /></span>
                       <input type="file" className="form-input" accept=".gpkg" onChange={(e) => leer(e.target.files?.[0])} />
                     </label>
-                    <p className="cc-nota-archivo">Solo se acepta un archivo <b>GeoPackage (.gpkg)</b> en <b>EPSG:4326 (WGS 84)</b>, de hasta {TOPE_MB} MB. El sistema lo revisa al instante.</p>
+                    <p className="cc-nota-archivo">Solo se acepta un archivo <b>GeoPackage (.gpkg)</b> en <b>EPSG:4326 (WGS 84)</b>, de hasta {TOPE_MB} MB. El sistema lo revisa al instante{actualizar && base?.tipo_geometria ? <> y debe ser del mismo tipo que la capa: <b>{base.tipo_geometria === 'Punto' ? 'puntos' : base.tipo_geometria === 'Línea' ? 'líneas' : 'polígonos'}</b></> : null}.</p>
                   </div>
+                  <details className="cc-ayuda-archivo">
+                    <summary><Lightbulb size={15} aria-hidden="true" /> ¿Cómo preparo mi archivo?</summary>
+                    <ol>
+                      <li>Exporta <b>una sola capa</b> desde tu SIG como «GeoPackage (.gpkg)».</li>
+                      <li>Que esté en <b>WGS 84 (EPSG:4326)</b>.</li>
+                      <li>Que todos los elementos sean del <b>mismo tipo</b>: puntos, líneas o polígonos.</li>
+                      <li>Si tienes una columna con un código <b>único</b> por elemento (id, clave, folio), déjala. Si no, no pasa nada: el sistema los numera solo.</li>
+                    </ol>
+                    <p>Plantillas vacías para llenar en tu SIG: {PLANTILLAS.map(([n, f], i) => <span key={f}>{i > 0 ? ' · ' : ''}<a href={`${BASE_PUBLICA}plantillas/${f}`} download><Download size={12} aria-hidden="true" /> {n}</a></span>)}</p>
+                  </details>
                   {revisando && <p className="cc-veredicto" role="status"><Loader2 size={16} className="girando" aria-hidden="true" /> Revisando el archivo…</p>}
                   {revision && !revisando && (
                     <>
                       <p className={`cc-veredicto ${revision.valido ? 'cc-veredicto--ok' : 'cc-veredicto--mal'}`} role="status">
-                        {revision.valido ? <><CheckCircle2 size={16} aria-hidden="true" /> El archivo pasó la revisión.</> : <><XCircle size={16} aria-hidden="true" /> El archivo no pasó la revisión. {MENSAJE_FORMATO}</>}
+                        {revision.valido ? <><CheckCircle2 size={16} aria-hidden="true" /> El archivo pasó la revisión.</> : <><XCircle size={16} aria-hidden="true" /> El archivo no pasó la revisión. {revision.tipo ? 'Revisa las filas marcadas con ✕ y lo que dice debajo de cada una.' : MENSAJE_FORMATO}</>}
                       </p>
                       <table className="cc-tabla">
                         <tbody>
@@ -352,13 +411,21 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                       </table>
                       {revision.valido && (
                         <>
-                          <label className="cc-campo"><span className="cc-et">¿Qué columna identifica a cada elemento?<Req /></span>
-                            <select className="form-input" value={colId} onChange={(e) => setColId(e.target.value)}>
-                              <option value="">Elige una columna…</option>
-                              {revision.columnas.map((c) => <option key={c} value={c}>{c}</option>)}
-                            </select>
-                          </label>
-                          {ident && <p className={`cc-veredicto ${ident.bien ? 'cc-veredicto--ok' : 'cc-veredicto--mal'}`}>{ident.bien ? <CheckCircle2 size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />} {ident.texto}</p>}
+                          <p className="cc-veredicto cc-veredicto--ok">
+                            <CheckCircle2 size={16} aria-hidden="true" /> {colId === IDENT_AUTO
+                              ? <>Tus {revision.n.toLocaleString('es-MX')} elementos se numerarán del 1 al {revision.n.toLocaleString('es-MX')}: el archivo no trae una columna de código única.</>
+                              : <>Cada elemento se identificará con la columna «{colId}», que no se repite.</>}
+                          </p>
+                          <details className="cc-avanzado">
+                            <summary>Opciones avanzadas: cambiar cómo se identifica cada elemento</summary>
+                            <label className="cc-campo"><span className="cc-et">Identificador de cada elemento</span>
+                              <select className="form-input" value={colId} onChange={(e) => setColId(e.target.value)}>
+                                <option value={IDENT_AUTO}>Numerar automáticamente (1, 2, 3…)</option>
+                                {revision.columnas.filter((c) => revision.identificadores?.[c]?.bien).map((c) => <option key={c} value={c}>Usar la columna «{c}»</option>)}
+                              </select>
+                              <small>Solo aparecen las columnas que tienen un valor distinto en todos los elementos.</small>
+                            </label>
+                          </details>
                         </>
                       )}
                     </>
@@ -381,6 +448,13 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                     <input className="form-input" value={ficha.titulo} onChange={fijar('titulo')} maxLength={120} />
                     {tituloRepetido && <small className="cc-error">Ya existe una capa con ese título.</small>}
                   </label>
+                  {parecidos.length > 0 && (
+                    <div className="cc-aviso cc-aviso--info" role="note"><Info size={16} aria-hidden="true" /><span>Se parece a {parecidos.map((c, i) => <span key={c.id}>{i > 0 ? ', ' : ''}<b>{c.titulo}</b> ({c.id})</span>)}. Si es la misma capa con datos nuevos, usa <b>Actualizar capa</b>; si es otra, deja claro en el título qué la distingue.</span></div>
+                  )}
+                  {ejemplosTitulo.length > 0 && (
+                    <div className="cc-ejemplos"><small>Así se llaman las capas de este {destino.cat === 'estrategia' ? 'indicador' : 'grupo'}; escribe el tuyo con la misma redacción:</small>
+                      <ul>{ejemplosTitulo.map((c) => <li key={c.id}>{c.titulo}</li>)}</ul></div>
+                  )}
                   <div className="cc-dos">
                     <label className="cc-campo"><span className="cc-et">Custodio<Req /></span>
                       <select className="form-input" value={ficha.custodio} onChange={fijar('custodio')}><option value="">Elige…</option>{custodios.map((c) => <option key={c}>{c}</option>)}</select>
@@ -480,7 +554,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
         {!estado.hecho && (
           <div className="modal-drawer-footer cc-pie">
             <button type="button" className="btn-base btn-secondary" onClick={() => (paso > 1 ? setPaso(paso - 1) : onClose())}><ArrowLeft size={14} /> {paso > 1 ? 'Atrás' : 'Cancelar'}</button>
-            {revision?.valido && <button type="button" className="btn-base btn-secondary" onClick={verEnMapa}><MapaIcono size={14} /> Ver en el mapa</button>}
+            {revision?.valido && <button type="button" className="btn-base btn-secondary" onClick={onCentrar} title="Centra el mapa en tu archivo; este panel sigue abierto"><Crosshair size={14} /> Centrar en el mapa</button>}
             {!ultimo ? (
               <button type="button" className="btn-base btn-primary" disabled={!puedeSeguir} onClick={() => setPaso(paso + 1)}>Siguiente <ArrowRight size={14} /></button>
             ) : (
@@ -491,7 +565,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
             )}
           </div>
         )}
-      </div>
+      </aside>
     </>
   );
 }

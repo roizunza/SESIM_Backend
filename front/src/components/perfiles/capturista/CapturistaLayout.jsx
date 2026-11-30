@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GeoJSON } from 'react-leaflet';
 import L from 'leaflet';
-import { Send, Pencil, Loader2 } from 'lucide-react';
+import { Send, Pencil, Loader2, Maximize2, Trash2, Eye } from 'lucide-react';
 import CapturistaSidebar from './CapturistaSidebar';
 import MedicionModal from './MedicionModal';
 import { CAPTURA_MEDICIONES } from './candados';
 import CapaCapturaModal from './CapaCapturaModal';
-import ReclamarCapaModal from './ReclamarCapaModal';
 import MapaCaptura from './MapaCaptura';
 import DetalleMedicion from '../comun/DetalleMedicion';
 import { useCatalogoOperativo } from '../comun/useCatalogoOperativo';
@@ -41,7 +40,7 @@ const PASOS_GUIA_TODOS = [
     { marca: '1', texto: 'Subir capa: la agregas a un grupo o indicador que ya existe, nunca de la nada.' },
     { marca: '2', texto: 'Actualizar capa: subes la versión nueva y explicas el cambio. Si la capa ya está vigente, tu cambio se manda como propuesta y la administración lo dictamina.' },
     ...(CAPTURA_MEDICIONES ? [{ marca: '3', texto: 'Capturar medición: el valor de un indicador por municipio y periodo.' }] : [])] },
-  { id: 'archivo', sel: '.cap-subir', titulo: 'El archivo, siempre GeoPackage', texto: 'Solo se acepta un GeoPackage (.gpkg) de hasta 50 MB, en EPSG:4326 y con una sola capa de elementos. El sistema lo revisa al instante y, si no pasa, te dice qué corregir. Los campos con asterisco (*) son obligatorios.' },
+  { id: 'archivo', sel: '.cap-subir', titulo: 'El archivo, siempre GeoPackage', texto: 'Solo se acepta un GeoPackage (.gpkg) de hasta 50 MB, en EPSG:4326 y con una sola capa de elementos. El sistema lo revisa al instante y, si no pasa, te dice qué corregir. Mientras subes, tu capa se ve en el mapa (en guinda) y puedes encender otras como referencia. Con «Minimizar» ves el mapa completo sin perder nada. Los campos con asterisco (*) son obligatorios.' },
   { id: 'abrir-panel', sel: '.cap-toggle', selMovil: '.panel-fab', titulo: 'Abre o pliega tu panel', texto: 'Muestra tu panel completo o lo deja como una barra de íconos para tener más mapa.' },
   { id: 'pestanas', sel: '.cap-pestanas', titulo: 'Dos pestañas: Catálogo y Mi mesa de trabajo', texto: 'Catálogo es para explorar y elegir capas; Mi mesa de trabajo es para saber qué está pendiente de ti. Cambia entre una y otra cuando quieras.' },
   { id: 'categorias', sel: '.cap-segmentos', titulo: 'El catálogo, en tres categorías', texto: 'Cada capa pertenece a una categoría. Al subir o actualizar eliges la misma, así que el orden es siempre el mismo.', items: [
@@ -61,7 +60,9 @@ const PASOS_GUIA_TODOS = [
 const PASOS_GUIA = PASOS_GUIA_TODOS;
 
 const COLOR_PREVIA = '#9F2241';
-const estiloVistaPrevia = { color: COLOR_PREVIA, weight: 2, fillColor: COLOR_PREVIA, fillOpacity: 0.25 };
+// La capa en edición se distingue de las de referencia: trazo guinda grueso (discontinuo en líneas/polígonos) y puntos con borde blanco.
+const estiloVistaPrevia = { color: COLOR_PREVIA, weight: 3, fillColor: COLOR_PREVIA, fillOpacity: 0.22, dashArray: '6 4' };
+const estiloPuntoPrevia = { radius: 7, color: '#ffffff', weight: 2, fillColor: COLOR_PREVIA, fillOpacity: 0.95 };
 
 const CapturistaLayout = () => {
   const sesion = useSesion();
@@ -69,8 +70,10 @@ const CapturistaLayout = () => {
   const { catalogo, error } = useCatalogoOperativo();
   const [panelAbierto, setPanelAbierto, esMovil] = usePanelLateral();
   const [modal, setModal] = useState({ abierto: false, id: null });
-  const [modalCapa, setModalCapa] = useState(null); // { modo, id, n }
-  const [reclamando, setReclamando] = useState(false);
+  // Subida en curso (asistente de subir/actualizar capa). El asistente guarda su propio estado y se queda MONTADO mientras exista `subida`;
+  // minimizar solo lo oculta, así no se pierde el archivo, la ficha ni el paso. resumen = lo que el asistente cuenta de sí mismo.
+  const [subida, setSubida] = useState(null);      // { modo, id, n, minimizada, resumen }
+  const [confirmar, setConfirmar] = useState(null); // { tipo: 'reemplazar' | 'descartar', modo?, id? }
   const [vistaPrevia, setVistaPrevia] = useState(null);
   const [mapa, setMapa] = useState(null);
   const [seleccion, setSeleccion] = useState(null);
@@ -108,7 +111,8 @@ const CapturistaLayout = () => {
   const capaPrevia = useMemo(() => {
     if (!vistaPrevia) return null;
     const c = vistaPrevia.capa;
-    return { ...c, colorBase: COLOR_PREVIA, simbologia: construirSimbologia({ titulo: c.titulo, clases: [] }, null, COLOR_PREVIA) };
+    const titulo = `En edición · ${c.titulo}`;
+    return { ...c, titulo, sinClave: true, colorBase: COLOR_PREVIA, simbologia: construirSimbologia({ titulo, clases: [] }, null, COLOR_PREVIA) };
   }, [vistaPrevia]);
   const capasLeyenda = useMemo(() => (capaPrevia ? [...capasEnMapa.filter((c) => c.id !== capaPrevia.id), capaPrevia] : capasEnMapa), [capasEnMapa, capaPrevia]);
   const configDe = useCallback((id) => configPorCapa[id] ?? CONFIG_INICIAL, [configPorCapa]);
@@ -149,20 +153,46 @@ const CapturistaLayout = () => {
     }
   };
 
-  const abrirCapa = (modo, id) => {
-    setModalCapa({ modo, id: typeof id === 'string' ? id : null, n: Date.now() });
+  const iniciarSubida = (modo, id) => {
+    setConfirmar(null);
+    setVistaPrevia(null);
+    setSubida({ modo, id: typeof id === 'string' ? id : null, n: Date.now(), minimizada: false, resumen: null });
     if (esMovil) setPanelAbierto(false);
   };
-
-  const mostrarVistaPrevia = ({ capa, geojson }) => {
-    setVistaPrevia({ capa, geojson });
-    try { mapa?.flyToBounds(L.geoJSON(geojson).getBounds(), { padding: [60, 60], duration: 1 }); } catch { /* sin geometría */ }
+  // «Subir capa» / «Actualizar capa» / ↻ del catálogo: si ya hay una subida con contenido NO se reemplaza en silencio, se pregunta.
+  const abrirCapa = (modo, id) => {
+    const idc = typeof id === 'string' ? id : null;
+    if (subida) {
+      if (subida.modo === modo && subida.id === idc && idc) { setSubida((s) => ({ ...s, minimizada: false })); return; }
+      if (subida.resumen?.hayContenido) { setSubida((s) => ({ ...s, minimizada: false })); setConfirmar({ tipo: 'reemplazar', modo, id: idc }); return; }
+    }
+    iniciarSubida(modo, idc);
   };
+  const terminarSubida = () => { setSubida(null); setVistaPrevia(null); setConfirmar(null); };
+  const cerrarSubida = () => { if (subida?.resumen?.hayContenido) setConfirmar({ tipo: 'descartar' }); else terminarSubida(); };
+  const minimizarSubida = () => setSubida((s) => (s ? { ...s, minimizada: true } : s));
+  const continuarSubida = () => setSubida((s) => (s ? { ...s, minimizada: false } : s));
+  const alResumen = useCallback((resumen) => setSubida((s) => (s ? { ...s, resumen } : s)), []);
+  const encenderReferencia = useCallback((id) => setActivas((a) => (a.has(id) ? a : new Set([...a, id]))), []);
+
+  const centrarEn = useCallback((geojson) => {
+    try {
+      const anchoBarra = document.querySelector('.cap-barra')?.offsetWidth ?? 0;
+      const anchoAsistente = document.querySelector('.cc-drawer:not(.cc-oculto)')?.offsetWidth ?? 0;
+      mapa?.flyToBounds(L.geoJSON(geojson).getBounds(), { paddingTopLeft: [(esMovil ? 0 : anchoBarra) + 48, 64], paddingBottomRight: [(esMovil ? 0 : anchoAsistente) + 48, 64], duration: 1, maxZoom: 15 });
+    } catch { /* sin geometría */ }
+  }, [mapa, esMovil]);
+  // El asistente manda aquí la vista previa de su archivo (o null al quitarla). Solo centra el mapa cuando es un archivo nuevo.
+  const mostrarVistaPrevia = useCallback((p) => {
+    if (!p) { setVistaPrevia(null); return; }
+    setVistaPrevia({ capa: p.capa, geojson: p.geojson, parcial: p.parcial, n: p.n });
+    if (p.centrar) centrarEn(p.geojson);
+  }, [centrarEn]);
 
   const cerrarGuia = () => { marcarRecorrido(claveGuia); setGuia(false); };
 
   return (
-    <div className={`dashboard-fullscreen-container cap-contenedor${!esMovil && !panelAbierto ? ' cap-contenedor--riel' : ''}`}>
+    <div className={`dashboard-fullscreen-container cap-contenedor${!esMovil && !panelAbierto ? ' cap-contenedor--riel' : ''}${subida && !subida.minimizada && !esMovil ? ' cap-contenedor--asistente' : ''}`}>
       <MapaCaptura
         capas={capasLeyenda}
         capasDibujo={capasEnMapa}
@@ -179,12 +209,12 @@ const CapturistaLayout = () => {
             key={vistaPrevia.capa.id + (vistaPrevia.geojson.features?.length ?? 0)}
             data={vistaPrevia.geojson}
             style={estiloVistaPrevia}
-            pointToLayer={(f, ll) => L.circleMarker(ll, { radius: 5, ...estiloVistaPrevia, fillOpacity: 0.7 })}
+            pointToLayer={(f, ll) => L.circleMarker(ll, estiloPuntoPrevia)}
           />
         )}
       </MapaCaptura>
 
-      <PanelFab abierto={panelAbierto} esMovil={esMovil} onAbrir={() => setPanelAbierto(true)} onCerrar={() => setPanelAbierto(false)} etiqueta="Mi panel" />
+      {!(esMovil && subida && !subida.minimizada) && <PanelFab abierto={panelAbierto} esMovil={esMovil} onAbrir={() => setPanelAbierto(true)} onCerrar={() => setPanelAbierto(false)} etiqueta="Mi panel" />}
 
       <div className="floating-sidebar-wrapper">
         <CapturistaSidebar
@@ -204,7 +234,9 @@ const CapturistaLayout = () => {
           onAlternarCapa={alternarCapa}
           onSubirCapa={() => abrirCapa('nueva')}
           onActualizarCapa={(id) => abrirCapa('actualizar', id)}
-          onReclamarCapa={() => { setReclamando(true); if (esMovil) setPanelAbierto(false); }}
+          subida={subida?.resumen ? { titulo: subida.resumen.titulo, paso: subida.resumen.paso, total: subida.resumen.total, modo: subida.modo, minimizada: subida.minimizada } : null}
+          onContinuarSubida={continuarSubida}
+          onDescartarSubida={cerrarSubida}
           onNueva={() => { setModal({ abierto: true, id: null }); if (esMovil) setPanelAbierto(false); }}
           onSeleccionar={abrir}
           onRechazos={() => { setRechazos(true); if (esMovil) setPanelAbierto(false); }}
@@ -224,8 +256,16 @@ const CapturistaLayout = () => {
         />
       )}
 
-      {vistaPrevia && (
-        <button type="button" className="btn-base btn-secondary cap-quitar-previa" onClick={() => setVistaPrevia(null)}>Quitar vista previa de {vistaPrevia.capa.id}{vistaPrevia.parcial ? ` (se muestran ${vistaPrevia.geojson.features.length.toLocaleString('es-MX')} de ${vistaPrevia.n.toLocaleString('es-MX')} elementos)` : ''}</button>
+      {subida && subida.minimizada && (
+        <div className="cc-pastilla" role="status">
+          <Pencil size={16} aria-hidden="true" />
+          <span className="cc-pastilla__txt"><b>Subida en curso</b><small>{subida.resumen?.titulo ?? 'Capa'} · paso {subida.resumen?.paso ?? 1} de {subida.resumen?.total ?? 4}</small></span>
+          <button type="button" className="btn-base btn-primary" onClick={continuarSubida}><Maximize2 size={14} aria-hidden="true" /> Continuar</button>
+          <button type="button" className="btn-base btn-secondary" onClick={cerrarSubida}><Trash2 size={14} aria-hidden="true" /> Descartar</button>
+        </div>
+      )}
+      {vistaPrevia && subida && (
+        <div className="cc-etiqueta-previa" role="note"><Eye size={14} aria-hidden="true" /> <span>En edición: <b>{vistaPrevia.n.toLocaleString('es-MX')}</b> elementos de tu archivo (guinda){vistaPrevia.parcial ? `; se dibujan ${vistaPrevia.geojson.features.length.toLocaleString('es-MX')}` : ''}. Las demás capas que enciendas son de referencia.</span></div>
       )}
 
       {(error || errorArbol) && <div className="aviso aviso-error cap-aviso-flotante">No se pudo cargar el catálogo: {error || errorArbol}</div>}
@@ -236,20 +276,36 @@ const CapturistaLayout = () => {
         </div>
       )}
 
-      {reclamando && (
-        <ReclamarCapaModal onClose={() => setReclamando(false)} onReclamada={() => setVersion((v) => v + 1)} />
+      {catalogoCapas && subida && (
+        <CapaCapturaModal
+          key={subida.n}
+          modo={subida.modo}
+          capaInicial={subida.id ? capasTodas.find((c) => c.id === subida.id) ?? null : null}
+          catalogo={catalogoCapas}
+          visible={!subida.minimizada}
+          onClose={cerrarSubida}
+          onMinimizar={minimizarSubida}
+          onGuardada={(id) => { setVersion((v) => v + 1); cargarRechazos(); if (id) encenderReferencia(id); }}
+          onVistaPrevia={mostrarVistaPrevia}
+          onResumen={alResumen}
+          onReferencia={encenderReferencia}
+          onCentrar={() => vistaPrevia && centrarEn(vistaPrevia.geojson)}
+        />
       )}
 
-      {catalogoCapas && modalCapa && (
-        <CapaCapturaModal
-          key={modalCapa.n}
-          modo={modalCapa.modo}
-          capaInicial={modalCapa.id ? capasTodas.find((c) => c.id === modalCapa.id) ?? null : null}
-          catalogo={catalogoCapas}
-          onClose={() => setModalCapa(null)}
-          onGuardada={() => { setVersion((v) => v + 1); cargarRechazos(); }}
-          onVistaPrevia={mostrarVistaPrevia}
-        />
+      {confirmar && (
+        <div className="cc-confirmar-fondo">
+          <div className="cc-confirmar" role="alertdialog" aria-labelledby="cc-conf-t" aria-describedby="cc-conf-d">
+            <h3 id="cc-conf-t">{confirmar.tipo === 'descartar' ? '¿Descartar lo que llevas?' : 'Ya tienes una subida en curso'}</h3>
+            <p id="cc-conf-d">{confirmar.tipo === 'descartar'
+              ? `Se perderá el archivo y los datos que capturaste de «${subida?.resumen?.titulo ?? 'esta capa'}». Si solo quieres ver el mapa, usa «Minimizar»: no se pierde nada.`
+              : `«${subida?.resumen?.titulo ?? 'La capa'}» está en el paso ${subida?.resumen?.paso ?? 1}. Si empiezas otra, se descarta la actual (el archivo y los datos capturados).`}</p>
+            <div className="cc-confirmar__botones">
+              <button type="button" className="btn-base btn-secondary" onClick={() => setConfirmar(null)}>Seguir con la actual</button>
+              <button type="button" className="btn-base btn-primary" onClick={() => (confirmar.tipo === 'descartar' ? terminarSubida() : iniciarSubida(confirmar.modo, confirmar.id))}>{confirmar.tipo === 'descartar' ? 'Descartar' : 'Descartar y empezar otra'}</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {catalogo && seleccionada && !modal.abierto && (
