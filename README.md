@@ -2,12 +2,12 @@
 
 Repositorio de backend del SESIM (Sistema Estatal de Seguimiento a Indicadores
 de Movilidad y Seguridad Vial, SEDUMOP Campeche). Construido de forma
-transversal por ciclos (ver `Alcances SESIM 2.pdf` / el plan de trabajo del
+transversal por ciclos (ver `Alcances SESIM.pdf` / el plan de trabajo del
 proyecto): cada ciclo atraviesa base de datos, backend, API y front antes de
 darse por cerrado.
 
 Este repo cubre la parte de **base de datos + API + servicio de procesos**.
-El front vive en otro repositorio.
+El front vive en `Back/front/`.
 
 ## Arquitectura (Supabase autoalojado)
 
@@ -115,7 +115,7 @@ agregar su nombre a la lista de servicios de ese script.
 curl -s "http://localhost:8000/auth/v1/token?grant_type=password" \
   -H "apikey: $ANON_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"email":"sesimcapturista1@gmail.com","password":"SesimDev2026!"}'
+  -d '{"email":"<CORREO_DE_DESARROLLO>","password":"<CONTRASENA_DE_DESARROLLO>"}'
 ```
 
 Devuelve `access_token`/`refresh_token` de GoTrue. Con el `access_token` como
@@ -134,7 +134,7 @@ curl -s "http://localhost:8000/rest/v1/perfil" \
 curl -s -X POST "http://localhost:8000/auth/v1/recover" \
   -H "apikey: $ANON_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"email":"sesimcapturista1@gmail.com"}'
+  -d '{"email":"<CORREO_DE_DESARROLLO>"}'
 ```
 
 El correo llega a Mailpit (`http://localhost:8025`) con un enlace a
@@ -166,16 +166,8 @@ normal), responde `403`. Ver `servicio-procesos/main.py` para el detalle.
 `./scripts/sembrar.sh` crea, via la Admin API de Supabase (no INSERT directo
 -- ver `servicio-procesos/seed_dev.py`):
 
-| Cuenta | Correo | Rol |
-|---|---|---|
-| Capturista 1 | `sesimcapturista1@gmail.com` | capturista |
-| Capturista 2 | `sesimcapturista2@gmail.com` | capturista |
-| Administrador | `sesimadmin@gmail.com` | administrador |
-| Administrador titular | `sesimadminvip@gmail.com` | administrador_titular |
-| Auditor 1 | `sesimauditor1@gmail.com` | auditor |
-| Auditor 2 | `sesimauditor2@gmail.com` | auditor |
-
-Contrasena de las seis (solo desarrollo): `SesimDev2026!`.
+Las cuentas de desarrollo (correos, roles y contrasena) se consultan en
+`servicio-procesos/seed_dev.py`.
 
 **Nunca usar esta semilla en un ambiente que vaya a produccion.**
 
@@ -195,9 +187,9 @@ No hace falta tocar codigo propio: esto lo maneja GoTrue.
 
 ## Que se probo, y que falta por probar en una maquina con Docker
 
-Este entorno (donde Claude armo este repo) tiene bloqueado el acceso a
-Docker Hub por politica de red y no pudo correr `docker compose up` de
-verdad. Para no dejar la logica sin probar, se armo un remedo del esquema de
+En el entorno donde se armo esta primera version no habia acceso a
+Docker Hub (politica de red), asi que no se pudo correr `docker compose up`
+de verdad. Para no dejar la logica sin probar, se armo un remedo del esquema de
 Supabase (un `auth.users` + `auth.uid()`/`auth.role()` minimos) contra un
 Postgres real instalado directo, y sobre eso se corrieron **las migraciones
 de este repo tal cual**, sin cambiarles una linea:
@@ -218,7 +210,7 @@ de este repo tal cual**, sin cambiarles una linea:
   perfiles (usa `on conflict (id_usuario) do nothing`).
 
 Lo que falta, y solo se puede probar en una maquina con Docker sin esa
-restriccion (la tuya):
+restriccion:
 
 - La primera corrida real de `./scripts/levantar.sh` (construir
   `db/Dockerfile` sobre `supabase/postgres` de verdad, y que GoTrue/
@@ -231,6 +223,7 @@ restriccion (la tuya):
   esta bien documentada por Supabase, pero no se corrio de punta a punta
   aqui).
 
-Si algo de esto falla en tu maquina, dimelo con el mensaje de error
-completo y lo ajustamos -- la parte que si quedo verificada (el esquema, la
-RLS, el candado de administrador_titular) es la que mas costaba dejar mal.
+Si algo de esto falla en la maquina donde se levante, hay que registrar el
+mensaje de error completo y ajustarlo -- la parte que si quedo verificada (el
+esquema, la RLS, el candado de administrador_titular) es la que mas costaba
+dejar mal.

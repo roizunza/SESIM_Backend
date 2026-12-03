@@ -87,31 +87,22 @@ confirmar visualmente que todo está en su lugar.
 ```
 
 Esto crea, vía la API de administración de Supabase (no un INSERT
-directo), las 6 cuentas de prueba:
-
-| Cuenta | Correo | Rol |
-|---|---|---|
-| Capturista 1 | `sesimcapturista1@gmail.com` | capturista |
-| Capturista 2 | `sesimcapturista2@gmail.com` | capturista |
-| Administrador | `sesimadmin@gmail.com` | administrador |
-| Administrador titular | `sesimadminvip@gmail.com` | administrador_titular |
-| Auditor 1 | `sesimauditor1@gmail.com` | auditor |
-| Auditor 2 | `sesimauditor2@gmail.com` | auditor |
-
-Contraseña de las seis (SOLO desarrollo): `SesimDev2026!`.
+directo), las cuentas de prueba de desarrollo. Los correos, los roles y la
+contraseña (SOLO desarrollo) se consultan en `servicio-procesos/seed_dev.py`.
 
 Si lo corres dos veces, no duplica nada (ya está probado que es
 idempotente).
 
 ## 5. Probar que el login funciona
 
-Necesitas tu `ANON_KEY` (está en tu `.env`). Con eso:
+Necesitas tu `ANON_KEY` (está en tu `.env`) y una cuenta de desarrollo de
+rol capturista (ver `servicio-procesos/seed_dev.py`). Con eso:
 
 ```bash
 curl -s "http://localhost:8000/auth/v1/token?grant_type=password" \
   -H "apikey: TU_ANON_KEY_AQUI" \
   -H "Content-Type: application/json" \
-  -d '{"email":"sesimcapturista1@gmail.com","password":"SesimDev2026!"}'
+  -d '{"email":"<CORREO_DE_DESARROLLO>","password":"<CONTRASENA_DE_DESARROLLO>"}'
 ```
 
 Si todo salió bien, la respuesta trae un `access_token` largo (un JWT).
@@ -128,14 +119,14 @@ curl -s "http://localhost:8000/rest/v1/perfil" \
 ```
 
 Debe devolver **solo una fila** (la del propio capturista). Si repites el
-mismo paso 5 y 6 pero con `sesimadmin@gmail.com` o
-`sesimadminvip@gmail.com`, el mismo `GET /rest/v1/perfil` debe devolver
+mismo paso 5 y 6 pero con la cuenta de administrador o la de
+administrador titular, el mismo `GET /rest/v1/perfil` debe devolver
 **las 6 filas** -- porque administrador y administrador_titular ven todo.
 
 ## 7. Probar el alta de usuarios (solo administrador_titular)
 
-Primero haz login (paso 5) con `sesimadminvip@gmail.com` para obtener su
-`access_token`. Con ese token:
+Primero haz login (paso 5) con la cuenta de administrador titular para
+obtener su `access_token`. Con ese token:
 
 ```bash
 curl -s -X POST "http://localhost:8001/admin/alta-usuario" \
@@ -150,8 +141,8 @@ curl -s -X POST "http://localhost:8001/admin/alta-usuario" \
 ```
 
 Debe responder `201` con el id de la cuenta creada. Si repites este mismo
-`curl` pero con el `access_token` de `sesimadmin@gmail.com` (administrador
-normal, NO titular), debe responder `403` -- esa es justo la restricción que
+`curl` pero con el `access_token` de la cuenta de administrador
+(normal, NO titular), debe responder `403` -- esa es justo la restricción que
 pediste (solo administrador_titular puede dar de alta).
 
 ## 8. Si quieres ver el correo de restablecimiento de contraseña
@@ -160,7 +151,7 @@ pediste (solo administrador_titular puede dar de alta).
 curl -s -X POST "http://localhost:8000/auth/v1/recover" \
   -H "apikey: TU_ANON_KEY_AQUI" \
   -H "Content-Type: application/json" \
-  -d '{"email":"sesimcapturista1@gmail.com"}'
+  -d '{"email":"<CORREO_DE_DESARROLLO>"}'
 ```
 
 Y revisa **http://localhost:8025** (Mailpit) -- ahí debería aparecer el
