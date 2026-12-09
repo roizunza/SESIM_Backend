@@ -1,6 +1,7 @@
 /**
  * Árbol de capas del geovisor construido 100 % desde la tabla `capa`
- * (MICRO · catálogo ligero, sin geometría) + `simbologia.json`.
+ * (MICRO · catálogo ligero, sin geometría). El estilo sale de `capa.simbologia` (base, core.capa.simbologia); `simbologia.json`
+ * es solo el respaldo mientras una capa no lo tenga en la base.
  *
  *   Mapa Base      → grupos por `nomenclatura` (LIM, LOC, INF, NAT)
  *   Diagnóstico    → grupos por `grupos` («Diagnóstico › EEMSV …», «Siniestralidad»)
@@ -33,6 +34,7 @@ export function estatusVisibles(perfil) {
 
 import { tabla, capasVivas, simbologias } from './api';
 import { construirSimbologia, COLOR_POR_GRUPO, PALETA_NATURAL, PALETA_CATEGORICA } from './simbologia';
+import { elegirEstiloQgis } from './estiloQgis.js';
 import { EJES_ESTRATEGICOS } from '../ejesEstrategicos';
 
 export const CATEGORIAS = [
@@ -118,11 +120,15 @@ export async function cargarArbolCapas({ incluirBorrador = false, perfil = null 
     }
     if (pertenencias.length === 0) pertenencias.push({ clave: 'otras', etiqueta: 'Otras capas' });
 
+    // El estilo QGIS sale primero de la base (core.capa.simbologia); el archivo estático solo es respaldo. `c.simbologia` es
+    // el valor crudo de la base: se lee ANTES de que la propiedad `simbologia` de la capa enriquecida pase a ser la ya resuelta.
+    const { qgis, fuente } = elegirEstiloQgis(c, simb[c.id]);
     const enriquecida = {
       ...c,
       instrumento: c.id_instrumento ? instrumentos.get(c.id_instrumento) ?? null : null,
       colorBase,
-      simbologia: construirSimbologia(c, simb[c.id] ?? null, colorBase, c.nomenclatura === 'NAT' ? PALETA_NATURAL : PALETA_CATEGORICA),
+      fuenteSimbologia: fuente,
+      simbologia: construirSimbologia(c, qgis, colorBase, c.nomenclatura === 'NAT' ? PALETA_NATURAL : PALETA_CATEGORICA),
     };
     capasPorId.set(c.id, enriquecida);
 
