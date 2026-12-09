@@ -7,6 +7,7 @@ import { subirEvidencia, validarArchivoEvidencia, EVIDENCIA_MAX_BYTES } from '..
 import { vEquivalenciaPimus } from '../../../lib/sesim/api';
 import { useCatalogo } from '../../../lib/sesim/useCatalogo';
 import { ESTATUS_CAPA } from '../../../lib/sesim/capas';
+import { ID_UNIDAD_ESTADO, esIndicadorEstatal, idUnidadDeCaptura, motivoUnidadInvalida } from '../../../lib/sesim/unidadEstatal';
 import '../comun/Comun.css';
 
 /**
@@ -69,7 +70,7 @@ export default function MedicionModal({ abierto, idMedicion, sesion, catalogo, o
       setAnio(periodoExistente?.anio ?? ANIOS[0]);
       const m = /-(?:S|T|M)(\d+)$/.exec(periodoExistente?.etiqueta ?? '');
       setSub(m ? Number(m[1]) : 1);
-      setIdMunicipio(u?.nivel === 'municipio' ? u.id : u?.id_padre ?? '');
+      setIdMunicipio(u?.nivel === 'municipio' ? u.id : u?.nivel === 'estado' ? '' : u?.id_padre ?? '');
       setIdLocalidad(u?.nivel === 'localidad' ? u.id : '');
       setValor(existente.valor ?? '');
       setValorTexto(existente.valor_texto ?? '');
@@ -113,7 +114,11 @@ export default function MedicionModal({ abierto, idMedicion, sesion, catalogo, o
   const indicador = idIndicador ? catalogo.indicadores.get(idIndicador) : null;
   const dictamen = actual?.estado === 'rechazado' ? ultimoDictamenDe(actual.id, api.dictamenes) : null;
   const ambitoFijo = !!sesion?.id_unidad;
-  const pimusMunicipio = equivalencias.filter((e) => e.instrumento?.id_unidad_ambito === idMunicipio);
+  // Indicador de nivel estatal → la unidad es siempre «Estado de Campeche» (04); el resto, municipio o localidad.
+  const esEstatal = esIndicadorEstatal(indicador);
+  const idUnidad = idUnidadDeCaptura({ indicador, idMunicipio, idLocalidad });
+  const nombreEstado = catalogo.unidades.get(ID_UNIDAD_ESTADO)?.nom_mun ?? 'Estado de Campeche';
+  const pimusMunicipio = equivalencias.filter((e) => idMunicipio && e.instrumento?.id_unidad_ambito === idMunicipio);
   // Un indicador se mide a partir de la(s) capa(s) geoespaciales vinculadas (capa_indicador).
   const capasFuente = indicador
     ? (rel?.capa_indicador ?? []).filter((r) => r.id_indicador === indicador.id).map((r) => (catalogo.capa ?? []).find((c) => c.id === r.id_capa)).filter(Boolean)
@@ -121,7 +126,7 @@ export default function MedicionModal({ abierto, idMedicion, sesion, catalogo, o
 
   const faltantes = [];
   if (!idIndicador) faltantes.push('el indicador');
-  if (!(idLocalidad || idMunicipio)) faltantes.push('el municipio');
+  if (!idUnidad) faltantes.push('el municipio');
   if (valor === '' && !valorTexto.trim()) faltantes.push('un valor (numérico o cualitativo)');
 
   /** Guarda como borrador. Devuelve la fila o null si falló (el motivo queda en `error`). */
@@ -132,13 +137,18 @@ export default function MedicionModal({ abierto, idMedicion, sesion, catalogo, o
       setError(`Falta ${faltantes.join(', ')}.`);
       return null;
     }
+    const motivoUnidad = motivoUnidadInvalida(indicador, idUnidad);
+    if (motivoUnidad) {
+      setError(motivoUnidad);
+      return null;
+    }
     setGuardando(true);
     try {
       const desagregaciones = Object.fromEntries(desag.filter((d) => d.k.trim()).map((d) => [d.k.trim(), d.v]));
       const m = await guardarMedicionApi({
         id: idActual,
         id_indicador: idIndicador,
-        id_unidad: idLocalidad || idMunicipio,
+        id_unidad: idUnidad,
         tipo_periodo: tipoPeriodo,
         anio,
         sub,
@@ -305,6 +315,13 @@ export default function MedicionModal({ abierto, idMedicion, sesion, catalogo, o
           </div>
 
           {/* 3. Unidad territorial */}
+          {esEstatal ? (
+            <div className="form-group">
+              <label>3. Unidad territorial</label>
+              <input className="form-input" disabled value={`${nombreEstado} (${ID_UNIDAD_ESTADO})`} readOnly />
+              <small className="text-muted">Indicador de nivel estatal: se captura para todo el estado.</small>
+            </div>
+          ) : (
           <div className="form-group" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <div>
               <label>3. Municipio <span style={{ color: '#EF4444' }}>*</span></label>
@@ -321,6 +338,7 @@ export default function MedicionModal({ abierto, idMedicion, sesion, catalogo, o
               </select>
             </div>
           </div>
+          )}
 
           {/* 4. Valor */}
           <div className="form-group" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
