@@ -1,18 +1,18 @@
-// Compara la simbología que sirve la base (api.capa.simbologia, como anon = capas públicas) con el archivo estático
-// public/sesim/simbologia.json: (1) igualdad de contenido por capa (sin importar el orden de las claves del jsonb) y
+// Compara la simbología que sirve la base (api.capa.simbologia, como anon = capas públicas) con el archivo de carga
+// db/cargador/datos/simbologia_2026-12-07.json (el que cargó cargar_simbologia.py; el front ya no lo lee): (1) igualdad de contenido por capa (sin importar el orden de las claves del jsonb) y
 // (2) que el resolutor del mapa dibuje lo mismo con ambos para cada clase de la capa (api.capa_clases, o las reglas del propio
 // estilo si no se pasa). SOLO LECTURA: únicamente peticiones GET. No escribe nada.
 //
 // Uso, desde la carpeta front, con el backend alcanzable (túnel al puerto 8000):
 //   node scripts/verificacion/comparar_simbologia_base_con_archivo.mjs [--env .env.vm.local] [--gateway http://localhost:8000]
-//        [--archivo public/sesim/simbologia.json] [--base-json capas.json] [--clases-json clases.json]
+//        [--archivo ../db/cargador/datos/simbologia_2026-12-07.json] [--base-json capas.json] [--clases-json clases.json]
 //   (--base-json: lee [{id,simbologia}] de un archivo, sin red; --clases-json: [{id_capa,clases}] de api.capa_clases)
 // Salida 0 = sin diferencias; 1 = diferencias; 2 = no se pudo leer.
 import fs from 'node:fs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
 const ENVF = arg('--env', '.env.local');
-const archivoRuta = arg('--archivo', 'public/sesim/simbologia.json');
+const archivoRuta = arg('--archivo', '../db/cargador/datos/simbologia_2026-12-07.json');
 const baseJson = arg('--base-json', null);
 const clasesJson = arg('--clases-json', null);
 const leerEnv = (nombre) => {

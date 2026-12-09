@@ -1,5 +1,5 @@
 /**
- * Simbología de una capa a partir del catálogo `capa` + `simbologia.json`.
+ * Simbología de una capa a partir del catálogo `capa` + su estilo QGIS (`capa.simbologia`, de la base).
  *
  * Las capas higienizadas solo traen 4 atributos por elemento (id, nombre,
  * clasif, cve_mun). `clasif` es la clase de simbología que el pipeline
@@ -53,7 +53,7 @@ const UMBRAL_COBERTURA_QGIS = 0.5;
 
 /**
  * @param {object} capa      fila de `capa` (con `clases`, `geom`)
- * @param {object|null} qgis entrada de simbologia.json para esa capa
+ * @param {object|null} qgis estilo QGIS de la capa (`core.capa.simbologia`)
  * @param {string} colorBase color de respaldo
  * @param {string[]} paleta  paleta categórica (por grupo temático)
  * @returns {{ modo: 'qgis'|'categorica'|'unica', qgis?: object, simboloDe?: Function,

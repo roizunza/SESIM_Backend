@@ -300,15 +300,6 @@ export function geojsonUnidades(nivel = 'municipios') {
   return cacheGeojson.get(llave);
 }
 
-/** Simbología QGIS convertida, con llave id_capa. */
-let promesaSimbologia = null;
-export function simbologias() {
-  if (!promesaSimbologia) {
-    promesaSimbologia = fetch('/sesim/simbologia.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-  }
-  return promesaSimbologia;
-}
-
 /* ------------------------------------------------- funciones derivadas */
 
 /**

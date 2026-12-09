@@ -1,7 +1,7 @@
 /**
  * Árbol de capas del geovisor construido 100 % desde la tabla `capa`
- * (MICRO · catálogo ligero, sin geometría). El estilo sale de `capa.simbologia` (base, core.capa.simbologia); `simbologia.json`
- * es solo el respaldo mientras una capa no lo tenga en la base.
+ * (MICRO · catálogo ligero, sin geometría). El estilo sale de `capa.simbologia` (base, core.capa.simbologia); una capa sin
+ * estilo en la base se pinta con la simbología por omisión (categórica por `clasif` o color único).
  *
  *   Mapa Base      → grupos por `nomenclatura` (LIM, LOC, INF, NAT)
  *   Diagnóstico    → grupos por `grupos` («Diagnóstico › EEMSV …», «Siniestralidad»)
@@ -32,7 +32,7 @@ export function estatusVisibles(perfil) {
   return ['vigente_publico'];
 }
 
-import { tabla, capasVivas, simbologias } from './api';
+import { tabla, capasVivas } from './api';
 import { construirSimbologia, COLOR_POR_GRUPO, PALETA_NATURAL, PALETA_CATEGORICA } from './simbologia';
 import { elegirEstiloQgis } from './estiloQgis.js';
 import { EJES_ESTRATEGICOS } from '../ejesEstrategicos';
@@ -86,10 +86,9 @@ function limpiarGrupo(g) {
 export async function cargarArbolCapas({ incluirBorrador = false, perfil = null } = {}) {
   // El catálogo sale de la base (api.capa) y la RLS decide qué ve cada rol. Las vistas de operación (captura, dictamen)
   // lo leen fresco para ver el estado actual; el geovisor usa la lectura memoizada.
-  const [capa, instrumento_origen, simb] = await Promise.all([
+  const [capa, instrumento_origen] = await Promise.all([
     incluirBorrador ? capasVivas() : tabla('capa'),
     tabla('instrumento_origen'),
-    simbologias(),
   ]);
   const instrumentos = new Map(instrumento_origen.map((i) => [i.id, i]));
   const permitidos = new Set(incluirBorrador ? Object.keys(ESTATUS_CAPA) : estatusVisibles(perfil));
@@ -120,9 +119,9 @@ export async function cargarArbolCapas({ incluirBorrador = false, perfil = null 
     }
     if (pertenencias.length === 0) pertenencias.push({ clave: 'otras', etiqueta: 'Otras capas' });
 
-    // El estilo QGIS sale primero de la base (core.capa.simbologia); el archivo estático solo es respaldo. `c.simbologia` es
-    // el valor crudo de la base: se lee ANTES de que la propiedad `simbologia` de la capa enriquecida pase a ser la ya resuelta.
-    const { qgis, fuente } = elegirEstiloQgis(c, simb[c.id]);
+    // El estilo QGIS sale de la base (core.capa.simbologia). `c.simbologia` es el valor crudo de la base: se lee ANTES de que
+    // la propiedad `simbologia` de la capa enriquecida pase a ser la ya resuelta.
+    const { qgis, fuente } = elegirEstiloQgis(c);
     const enriquecida = {
       ...c,
       instrumento: c.id_instrumento ? instrumentos.get(c.id_instrumento) ?? null : null,
