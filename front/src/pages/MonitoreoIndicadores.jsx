@@ -152,7 +152,7 @@ function FichaIndicador({ id, catalogo, onClose }) {
                     <td>{m.periodo?.etiqueta}</td>
                     <td>{catalogo.unidades.get(m.id_unidad)?.nom_mun ?? m.id_unidad}{m.id_unidad.length > 5 ? ` · ${catalogo.unidades.get(m.id_unidad)?.nom_loc}` : ''}</td>
                     <td>{m.valor ?? m.valor_texto}</td>
-                    <td><Semaforo estado={fnSemaforo({ valor: m.valor, linea_base: lb.linea_base, valor_meta: ind.valor_meta, tendencia: ind.tendencia, umbral: umbralVigente(catalogo.umbral_publico, ind.id) })} /></td>
+                    <td><Semaforo estado={fnSemaforo({ valor: m.valor, linea_base: lb.linea_base, valor_meta: ind.valor_meta, tendencia: ind.tendencia, umbral: umbralVigente(catalogo.umbral_publico, ind.id), anio: m.periodo?.anio, anio_linea_base: lb.anio_linea_base })} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -237,7 +237,7 @@ export default function MonitoreoIndicadores() {
     const serie = catalogo?.serie.get(ind.id) ?? [];
     if (!serie.length) return 'sin dato';
     const m = serie[serie.length - 1];
-    return fnSemaforo({ valor: m.valor, linea_base: ind.linea_base, valor_meta: ind.valor_meta, tendencia: ind.tendencia, umbral: umbralVigente(catalogo.umbral_publico, ind.id) });
+    return fnSemaforo({ valor: m.valor, linea_base: ind.linea_base, valor_meta: ind.valor_meta, tendencia: ind.tendencia, umbral: umbralVigente(catalogo.umbral_publico, ind.id), anio: m.periodo?.anio, anio_linea_base: ind.anio_linea_base });
   };
 
   const hora = useMemo(() => (datos ? new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : null), [datos]);

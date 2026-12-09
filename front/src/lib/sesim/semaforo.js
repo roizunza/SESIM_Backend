@@ -3,6 +3,10 @@
  *
  *   sin dato         → no hay medición vigente_publico para ese corte
  *   sin línea base   → el indicador todavía no tiene línea base
+ *   línea base establecida → la medición ES la línea base: mismo valor y mismo año que
+ *        (linea_base, anio_linea_base). Aún no hay contra qué comparar, así que no se
+ *        califica como mejora, rezago ni estable. Requiere que lleguen `anio` y `anio_linea_base`;
+ *        si falta alguno, se calcula como antes (compatibilidad).
  *   con meta numérica (valor_meta ≠ linea_base):
  *        avance = (valor − linea_base) / (valor_meta − linea_base)
  *        verde ≥ verde_desde · amarillo ≥ amarillo_desde · rojo debajo
@@ -20,6 +24,7 @@ export const COLORES_SEMAFORO = {
   estable: '#9CA3AF',
   retrocede: '#EF4444',
   'sin línea base': '#BCA986',
+  'línea base establecida': '#6B8FB5',
   'sin dato': '#D1D5DB',
 };
 
@@ -35,11 +40,19 @@ export function umbralVigente(umbrales, idIndicador, fecha = new Date().toISOStr
   return vigentes.find((u) => u.id_indicador === idIndicador) ?? vigentes.find((u) => u.id_indicador == null) ?? UMBRAL_BASE;
 }
 
-export function fnSemaforo({ valor, linea_base, valor_meta, tendencia, umbral = UMBRAL_BASE }) {
+/** La medición es la propia línea base: mismo valor y mismo año (ambos años deben venir). */
+function esLineaBase({ valor, linea_base, anio, anio_linea_base }) {
+  const vacio = (x) => x === null || x === undefined || x === '';
+  if (vacio(anio) || vacio(anio_linea_base)) return false;
+  return Number(valor) === Number(linea_base) && Number(anio) === Number(anio_linea_base);
+}
+
+export function fnSemaforo({ valor, linea_base, valor_meta, tendencia, umbral = UMBRAL_BASE, anio, anio_linea_base }) {
   if (valor === null || valor === undefined || valor === '' || Number.isNaN(Number(valor))) return 'sin dato';
   if (linea_base === null || linea_base === undefined || linea_base === '') return 'sin línea base';
   const v = Number(valor);
   const lb = Number(linea_base);
+  if (esLineaBase({ valor: v, linea_base: lb, anio, anio_linea_base })) return 'línea base establecida';
   const s = tendencia === 'Descendente' ? -1 : 1;
   if (valor_meta !== null && valor_meta !== undefined && valor_meta !== '' && Number(valor_meta) !== lb) {
     const avance = (v - lb) / (Number(valor_meta) - lb);

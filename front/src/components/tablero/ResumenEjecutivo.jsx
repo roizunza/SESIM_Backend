@@ -10,7 +10,7 @@ import EstadoCarga from '../plataforma/EstadoCarga';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-const ORDEN_SEMAFORO = ['verde', 'amarillo', 'rojo', 'mejora', 'estable', 'retrocede', 'sin línea base'];
+const ORDEN_SEMAFORO = ['verde', 'amarillo', 'rojo', 'mejora', 'estable', 'retrocede', 'línea base establecida', 'sin línea base'];
 const RAMPA = ['#F3E3E7', '#D99AAA', '#B54A66', '#691C32'];
 const mayuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtPct = (v) => (v === null || v === undefined ? '—' : `${Math.round(v)} %`);

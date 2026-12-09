@@ -118,7 +118,7 @@ export function resumenIndicador(ind, serie, umbral) {
   const variacion = previo && previo.valor !== 0 ? ((ultimo.valor - previo.valor) / Math.abs(previo.valor)) * 100 : null;
   const sentido = ind.tendencia === 'Descendente' ? -1 : ind.tendencia === 'Ascendente' ? 1 : 0;
   const favorable = variacion === null || sentido === 0 || variacion === 0 ? null : Math.sign(variacion) === sentido;
-  const corte = { valor: ultimo.valor, linea_base: ind.linea_base, valor_meta: ind.valor_meta, tendencia: ind.tendencia, umbral };
+  const corte = { valor: ultimo.valor, linea_base: ind.linea_base, valor_meta: ind.valor_meta, tendencia: ind.tendencia, umbral, anio: ultimo.periodo?.anio, anio_linea_base: ind.anio_linea_base };
   return {
     indicador: ind,
     serie,
@@ -142,7 +142,7 @@ export function valoresPorMunicipio(idIndicador, mediciones, ind, umbral) {
   return new Map(
     [...ultimo].map(([id, m]) => [
       id,
-      { valor: numero(m.valor), periodo: m.periodo, semaforo: fnSemaforo({ valor: m.valor, linea_base: ind?.linea_base, valor_meta: ind?.valor_meta, tendencia: ind?.tendencia, umbral }) },
+      { valor: numero(m.valor), periodo: m.periodo, semaforo: fnSemaforo({ valor: m.valor, linea_base: ind?.linea_base, valor_meta: ind?.valor_meta, tendencia: ind?.tendencia, umbral, anio: m.periodo?.anio, anio_linea_base: ind?.anio_linea_base }) },
     ]),
   );
 }
@@ -165,7 +165,7 @@ export function filasTabla(cat, mediciones) {
         fecha_fin: m.periodo.fecha_fin,
         valor: m.valor,
         valor_texto: m.valor_texto ?? '',
-        semaforo: fnSemaforo({ valor: m.valor, linea_base: ind?.linea_base, valor_meta: ind?.valor_meta, tendencia: ind?.tendencia, umbral: umbralVigente(cat.umbrales, m.id_indicador) }),
+        semaforo: fnSemaforo({ valor: m.valor, linea_base: ind?.linea_base, valor_meta: ind?.valor_meta, tendencia: ind?.tendencia, umbral: umbralVigente(cat.umbrales, m.id_indicador), anio: m.periodo?.anio, anio_linea_base: ind?.anio_linea_base }),
       };
     })
     .sort((a, b) => a.id_indicador.localeCompare(b.id_indicador) || String(a.fecha_inicio).localeCompare(String(b.fecha_inicio)) || a.id_unidad.localeCompare(b.id_unidad));

@@ -7,7 +7,7 @@ import EstadoCarga from '../plataforma/EstadoCarga';
 import { COLORES_SEMAFORO } from '../../lib/sesim/semaforo';
 import { fmtNumero, tokenCss } from './formato';
 
-const ESTADOS_LEYENDA = ['verde', 'amarillo', 'rojo', 'mejora', 'estable', 'retrocede', 'sin línea base', 'sin dato'];
+const ESTADOS_LEYENDA = ['verde', 'amarillo', 'rojo', 'mejora', 'estable', 'retrocede', 'línea base establecida', 'sin línea base', 'sin dato'];
 
 function Encuadre({ geojson }) {
   const map = useMap();
