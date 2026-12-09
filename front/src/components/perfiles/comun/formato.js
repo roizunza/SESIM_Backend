@@ -16,10 +16,11 @@ export function fechaDia(d) {
   return new Date(a, m - 1, dia).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-/** Nombre legible de una unidad territorial (municipio o localidad). */
+/** Nombre legible de una unidad territorial (estado, municipio o localidad). */
 export function nombreUnidad(unidadesPorId, id) {
   const u = unidadesPorId?.get(id);
   if (!u) return id ?? '—';
+  if (u.nivel === 'estado') return `${u.nom_mun}`;
   return u.nivel === 'municipio' ? `${u.nom_mun}` : `${u.nom_loc}, ${u.nom_mun}`;
 }
 

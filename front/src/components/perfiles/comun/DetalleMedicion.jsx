@@ -10,6 +10,7 @@ import { useMediciones, ultimoDictamenDe, nombreEvidencia } from '../../../lib/s
 import { abrirEvidencia } from '../../../lib/sesim/catalogoApi';
 import { fnSemaforo, COLORES_SEMAFORO } from '../../../lib/sesim/semaforo';
 import { fechaCorta, nombreUnidad, valorLegible, ACCION_LEGIBLE, bytesLegibles } from './formato';
+import { municipioDeUnidad } from '../../../lib/sesim/unidadEstatal';
 import './Comun.css';
 
 function Dato({ etiqueta, children, mono }) {
@@ -43,7 +44,7 @@ export default function DetalleMedicion({ idMedicion, catalogo, puedeVerificar =
   const m = (real ? api.mediciones : op.medicion_indicador).find((x) => x.id === idMedicion);
   const indicador = m ? catalogo.indicadores.get(m.id_indicador) : null;
   const unidad = m ? catalogo.unidades.get(m.id_unidad) : null;
-  const idMunicipio = unidad ? (unidad.nivel === 'municipio' ? unidad.id : unidad.id_padre) : null;
+  const idMunicipio = municipioDeUnidad(unidad);
 
   useEffect(() => {
     if (!m) return;
@@ -76,7 +77,7 @@ export default function DetalleMedicion({ idMedicion, catalogo, puedeVerificar =
   const quien = (id) => usuarios.get(id)?.correo ?? (real ? String(id ?? 'sistema').slice(0, 8) : id);
   const lb = lineaBaseDe(indicador, op);
   const semaforo = fnSemaforo({ valor: m.valor, linea_base: lb.linea_base, valor_meta: indicador?.valor_meta, tendencia: indicador?.tendencia });
-  const equivMunicipio = equivalencias.filter((e) => e.instrumento?.id_unidad_ambito === idMunicipio || e.instrumento?.ambito === 'Estatal');
+  const equivMunicipio = equivalencias.filter((e) => (idMunicipio && e.instrumento?.id_unidad_ambito === idMunicipio) || e.instrumento?.ambito === 'Estatal');
 
   const verificar = async (ev, archivo) => {
     if (!archivo) return;

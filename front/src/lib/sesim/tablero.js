@@ -159,7 +159,7 @@ export function filasTabla(cat, mediciones) {
         indicador: ind?.nombre ?? '',
         id_unidad: m.id_unidad,
         municipio: u?.nom_mun ?? cat.unidades.get(m.id_municipio)?.nom_mun ?? '',
-        localidad: esMunicipal(m.id_unidad) ? '' : u?.nom_loc ?? '',
+        localidad: esMunicipal(m.id_unidad) || u?.nivel === 'estado' ? '' : u?.nom_loc ?? '',
         periodo: m.periodo.etiqueta,
         fecha_inicio: m.periodo.fecha_inicio,
         fecha_fin: m.periodo.fecha_fin,
