@@ -3,6 +3,7 @@ import { X, MapPin, BadgeCheck, Globe2, CornerUpLeft, RefreshCw, Info, Loader2, 
 import { useCatalogo } from '../../../lib/sesim/useCatalogo';
 import { CATEGORIAS } from '../capturista/categorias';
 import VisorCampos from './VisorCampos';
+import EstiloAntesDespues from './EstiloAntesDespues';
 import './VisorCampos.css';
 import { ESTATUS_CAPA } from '../../../lib/sesim/capas';
 import { fechaCorta } from '../comun/formato';
@@ -131,6 +132,8 @@ export default function DictamenCapa({ capa, onClose, onHecho, onVerEnMapa, solo
               <p className="dc-nota"><Info size={14} aria-hidden="true" /> Al aprobar, el sistema carga en la base las geometrías del archivo (reemplazan a las actuales) y actualiza el conteo y la fecha de corte, todo en un solo paso: si algo falla, no cambia nada.</p>
             </section>
           )}
+
+          <EstiloAntesDespues capa={capa} prop={prop} />
 
           <section className="dc-bloque" aria-label="Ficha de la capa">
             <h4>Ficha</h4>
