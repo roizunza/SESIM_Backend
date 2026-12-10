@@ -230,10 +230,12 @@ begin
   perform pg_temp.reg('C42 anon ve capa-indicador solo de capas publicas (con indicadores activos)',
     n = (select count(*) from core.capa_indicador ci join core.capa c on c.id = ci.id_capa and c.estatus = 'vigente_publico'
          join core.indicador i on i.id = ci.id_indicador and i.activo) and n > 0, n::text);
-  perform pg_temp.reg('C43 anon ve la medicion publicada y NO el borrador ni la que esta en revision',
-    pg_temp.cuenta_anon('select 1 from api.medicion_publica where id_unidad = ''04013''') = 1
-    and pg_temp.cuenta_anon('select 1 from api.medicion_publica where id_unidad in (''04011'',''04012'')') = 0
-    and pg_temp.cuenta_anon('select 1 from api.medicion_publica where estado <> ''vigente_publico''') = 0, '');
+  -- Migracion 261 (decision de Rocio, 10-dic-2026): el visitante sin sesion ya NO lee mediciones ni umbrales (antes: veia la publicada y no el borrador ni la que esta en revision).
+  perform pg_temp.reg('C43 anon NO lee api.medicion_publica, api.umbral_publico ni sus tablas base (migracion 261)',
+    pg_temp.cuenta_anon('select 1 from api.medicion_publica') = -1
+    and pg_temp.cuenta_anon('select 1 from api.umbral_publico') = -1
+    and pg_temp.cuenta_anon('select 1 from core.medicion_indicador') = -1
+    and pg_temp.cuenta_anon('select 1 from core.umbral_semaforo') = -1, 'lecturas rechazadas');
   perform pg_temp.reg('C44 anon NO puede leer quien capturo ni quien valido (columnas de usuario)',
     pg_temp.cuenta_anon('select usuario_captura from core.medicion_indicador') = -1
     and pg_temp.cuenta_anon('select usuario_validacion from core.medicion_indicador') = -1

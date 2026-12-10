@@ -304,11 +304,12 @@ begin
     (select count(*) from core.dictamen where objeto_tipo = 'medicion' and objeto_id = m1::text and decision = 'publicar'
         and estado_previo = 'vigente_admin' and estado_nuevo = 'vigente_publico' and id_usuario = ae) = 1, '');
   perform pg_temp.anonimo();
-  perform pg_temp.reg('P04 El ciudadano ve la medicion publicada en api.medicion_publica',
-    pg_temp.cuenta(format($q$select 1 from api.medicion_publica where id = %L$q$, m1)) = 1, '');
+  -- Migracion 261 (decision de Rocio, 10-dic-2026): el ciudadano (anon) ya no lee api.medicion_publica; la lectura la hace el personal con sesion.
+  perform pg_temp.reg('P04 El ciudadano NO ve la medicion publicada en api.medicion_publica (migracion 261: lectura rechazada)',
+    pg_temp.cuenta(format($q$select 1 from api.medicion_publica where id = %L$q$, m1)) = -1, '');
   perform pg_temp.anonimo();
-  perform pg_temp.reg('P05 ...y no ve la que no esta publicada',
-    pg_temp.cuenta(format($q$select 1 from api.medicion_publica where id = %L$q$, m2)) = 0, '');
+  perform pg_temp.reg('P05 ...ni la que no esta publicada (lectura rechazada)',
+    pg_temp.cuenta(format($q$select 1 from api.medicion_publica where id = %L$q$, m2)) = -1, '');
   perform pg_temp.yo(ad);
   r := pg_temp.intenta(format($q$select api.fn_dictaminar_medicion(%L,'rechazar','Ya publicada.')$q$, m1));
   perform pg_temp.reg('P06 Una medicion publicada ya no se rechaza (55000)', r like '55000%', r);
