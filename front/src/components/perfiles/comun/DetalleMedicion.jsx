@@ -8,7 +8,7 @@ import { backend } from '../../../lib/sesim/supabase';
 import { useSesion } from '../../../lib/sesim/sesion';
 import { useMediciones, ultimoDictamenDe, nombreEvidencia } from '../../../lib/sesim/medicionesApi';
 import { abrirEvidencia } from '../../../lib/sesim/catalogoApi';
-import { fnSemaforo, COLORES_SEMAFORO } from '../../../lib/sesim/semaforo';
+import { fnSemaforo, umbralVigente, COLORES_SEMAFORO } from '../../../lib/sesim/semaforo';
 import { fechaCorta, nombreUnidad, valorLegible, ACCION_LEGIBLE, bytesLegibles } from './formato';
 import { municipioDeUnidad } from '../../../lib/sesim/unidadEstatal';
 import './Comun.css';
@@ -76,7 +76,8 @@ export default function DetalleMedicion({ idMedicion, catalogo, puedeVerificar =
   const usuarios = real ? new Map(sesion ? [[sesion.id, { correo: 'usted' }]] : []) : new Map(op.usuario.map((u) => [u.id, u]));
   const quien = (id) => usuarios.get(id)?.correo ?? (real ? String(id ?? 'sistema').slice(0, 8) : id);
   const lb = lineaBaseDe(indicador, op);
-  const semaforo = fnSemaforo({ valor: m.valor, linea_base: lb.linea_base, valor_meta: indicador?.valor_meta, tendencia: indicador?.tendencia, anio: periodo?.anio, anio_linea_base: lb.anio_linea_base });
+  const umbral = umbralVigente(catalogo.umbral_publico, m.id_indicador);
+  const semaforo = fnSemaforo({ valor: m.valor, linea_base: lb.linea_base, valor_meta: indicador?.valor_meta, tendencia: indicador?.tendencia, umbral, anio: periodo?.anio, anio_linea_base: lb.anio_linea_base });
   const equivMunicipio = equivalencias.filter((e) => (idMunicipio && e.instrumento?.id_unidad_ambito === idMunicipio) || e.instrumento?.ambito === 'Estatal');
 
   const verificar = async (ev, archivo) => {

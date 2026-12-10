@@ -9,6 +9,7 @@ import { indexar } from '../../../lib/sesim/api';
 export function useCatalogoOperativo() {
   const { datos, error } = useCatalogo([
     'indicador', 'unidad_territorial', 'eje_tematico', 'instrumento_origen', 'indicador_instrumento', 'capa',
+    'umbral_publico', // umbral vigente del semáforo (complementaria: si falla, queda vacía y se usa 90/70)
   ]);
   const catalogo = useMemo(() => {
     if (!datos) return null;
