@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { analizarColumnas, sqlValorCategoria } from './categoriasArchivo';
+import { MENSAJE_FORMATO } from './veredicto';
 
 /**
  * Revisión de un archivo GeoPackage (.gpkg) en el navegador, sin enviarlo a ningún lado.
@@ -20,7 +21,7 @@ const FAMILIA = { POINT: 'Punto', MULTIPOINT: 'Punto', LINESTRING: 'Línea', MUL
 const TIPO_WKB = { 1: 'POINT', 2: 'LINESTRING', 3: 'POLYGON', 4: 'MULTIPOINT', 5: 'MULTILINESTRING', 6: 'MULTIPOLYGON' };
 const APP_ID = new Set([1196444487, 1196437808, 1196437809]); // GPKG, GP10, GP11
 const MAX_VISTA_PREVIA = 20000;
-export const MENSAJE_FORMATO = 'Revisa que tu archivo sea GeoPackage (.gpkg) y que esté en el sistema de coordenadas EPSG:4326 (WGS 84).';
+export { MENSAJE_FORMATO };
 
 let sqlListo = null;
 const cargarSql = () => { sqlListo ??= initSqlJs({ locateFile: () => wasmUrl }); return sqlListo; };
@@ -172,7 +173,8 @@ export async function revisarGeoPackage(archivo, tipoEsperado = null) {
 
     fila('Geometrías con contenido', vacias ? `${vacias} vacías o no legibles${noSoportadas ? ' (tipo no compatible)' : ''}` : 'Todas con contenido', vacias === 0, 'Elimina o repara los registros sin geometría.');
     const tipo = familias.size === 1 ? [...familias][0] : null;
-    fila('Tipo de geometría', [...familias].join(' + ') || tipoDeclarado || '—', familias.size === 1, 'Una capa solo puede tener puntos, líneas o polígonos, no mezclados.');
+    fila('Tipo de geometría', familias.size ? [...familias].join(' + ') : (tipoDeclarado ? `Sin geometrías · el archivo declara ${tipoDeclarado}` : 'Sin geometrías'), familias.size === 1,
+      familias.size === 0 ? 'No hay ninguna geometría con contenido de la cual saber el tipo.' : 'Una capa solo puede tener puntos, líneas o polígonos, no mezclados.');
     if (tipoEsperado) fila('Coincide con la capa que actualizas', tipo ? `${tipo} (actual: ${tipoEsperado})` : '—', tipo === tipoEsperado, 'Para cambiar el tipo de geometría se debe dar de alta una capa nueva.');
     fila('Coordenadas numéricas', acc.noNum ? `${acc.noNum} inválidas` : 'Correctas', acc.noNum === 0, 'Hay coordenadas vacías o con valores no numéricos.');
     fila('Ubicación (península de Yucatán)', fuera ? `${fuera} de ${n} elementos fuera del territorio` : 'Dentro del territorio', fuera === 0, 'Parece estar en otro sistema de coordenadas (metros, UTM) o fuera de la península. Reproyecta a EPSG:4326.');

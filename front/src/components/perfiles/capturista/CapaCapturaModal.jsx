@@ -6,7 +6,8 @@ import { guardarCapa, enviarCapaARevision, vincularCapaIndicador, subirGeometria
 import { useCatalogo } from '../../../lib/sesim/useCatalogo';
 import { ESTATUS_CAPA } from '../../../lib/sesim/capas';
 import { proponerActualizacionCapa } from './actualizacionApi';
-import { revisarGeoPackage, TOPE_MB, MENSAJE_FORMATO } from './gpkg';
+import { revisarGeoPackage, TOPE_MB } from './gpkg';
+import { textoVeredicto } from './veredicto';
 import { MODO_REVISION_DISENO } from './candados';
 import { CATEGORIAS } from './categorias';
 import PasoEstilo from './PasoEstilo';
@@ -417,7 +418,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                   {revision && !revisando && (
                     <>
                       <p className={`cc-veredicto ${revision.valido ? 'cc-veredicto--ok' : 'cc-veredicto--mal'}`} role="status">
-                        {revision.valido ? <><CheckCircle2 size={16} aria-hidden="true" /> El archivo pasó la revisión.</> : <><XCircle size={16} aria-hidden="true" /> El archivo no pasó la revisión. {revision.tipo ? 'Revisa las filas marcadas con ✕ y lo que dice debajo de cada una.' : MENSAJE_FORMATO}</>}
+                        {revision.valido ? <><CheckCircle2 size={16} aria-hidden="true" /> El archivo pasó la revisión.</> : <><XCircle size={16} aria-hidden="true" /> El archivo no pasó la revisión. {textoVeredicto(revision)}</>}
                       </p>
                       <table className="cc-tabla">
                         <tbody>
