@@ -12,9 +12,17 @@ El navegador NUNCA escribe geometrias en la base: sube el archivo a este servici
 Rutas:
   POST /capas/{id}/geometrias                   Capturista dueno del borrador. Carga o REEMPLAZA las geometrias del borrador.
                                                  ?solo_validar=true corre todo y revierte (para el boton "Revisar archivo").
+                                                 Campo opcional columna_clasif: copia esa columna a clasif (simbologia por categorias).
   POST /capas/{id}/actualizacion/archivo        Capturista. Guarda el archivo de una actualizacion de capa vigente (aun sin tocar la base).
-  POST /capas/{id}/actualizacion/resolver       Administrador / Titular. Aprobar = ingerir el archivo guardado + aprobar + cerrar, todo en
-                                                 una transaccion; rechazar = rechazar y descartar el archivo.
+                                                 Campos opcionales columna_clasif y estilo (solo para validar; no se guarda aqui).
+  POST /capas/{id}/actualizacion/resolver       Administrador / Titular. Aprobar = ingerir el archivo guardado + asignar clasif + aprobar +
+                                                 cerrar, todo en una transaccion; rechazar = rechazar y descartar el archivo.
+
+Categorias (punto 2 del flujo del Capturista, migracion 258): si el estilo en vigor es por categorias (ruleRenderer con reglas sobre
+`clasif`), la columna que las trae es obligatoria (candado b2) y todo valor de `clasif` debe tener regla en el estilo (candado b).
+El tope de valores distintos (candado a) lo fija la base: core.tope_categorias().
+Regla de valor, igual en la base, aqui y en el front: se quitan espacio, tabulador, CR y LF de los extremos; vacio o nulo = 'Sin categoría';
+la comparacion es exacta.
 
 Formato aceptado hoy: GeoPackage (.gpkg). Shapefile y GeoJSON quedan pendientes (no se supone nada).
 """
@@ -84,6 +92,70 @@ def _error_http(exc: psycopg2.Error) -> HTTPException:
 def _validar_id(id_capa: str) -> None:
     if not _ID_CAPA.match(id_capa):
         raise HTTPException(status_code=422, detail="id_de_capa_no_valido")
+
+
+# ----------------------------------------------------------------------------------------------------------------------------
+# Categorias (clasif) y coherencia con el estilo
+# ----------------------------------------------------------------------------------------------------------------------------
+SIN_CATEGORIA = "Sin categoría"
+_BLANCOS = " \t\r\n"
+
+
+def valor_categoria(v) -> str:
+    """Valor de categoria de un atributo. Misma regla que core.asignar_clasif_capa y que el front."""
+    if v is None:
+        return SIN_CATEGORIA
+    t = (v if isinstance(v, str) else str(v)).strip(_BLANCOS)
+    return t or SIN_CATEGORIA
+
+
+def estilo_por_categorias(estilo) -> bool:
+    """El estilo pinta por `clasif`: ruleRenderer con al menos una regla cuyo campo es 'clasif'."""
+    if not isinstance(estilo, dict) or estilo.get("tipo") != "ruleRenderer":
+        return False
+    return any(isinstance(r, dict) and r.get("campo") == "clasif" for r in (estilo.get("reglas") or []))
+
+
+def valores_sin_regla(estilo, valores) -> list[str]:
+    """Valores de clasif que ninguna regla (que no sea catch_all) nombra. Comparacion exacta."""
+    con_regla = {
+        str(r.get("valor")) for r in (estilo.get("reglas") or [])
+        if isinstance(r, dict) and r.get("campo") == "clasif" and not r.get("catch_all") and r.get("valor") is not None
+    }
+    return sorted(v for v in set(valores) if v not in con_regla)
+
+
+def _exigir_columna_con_estilo(estilo, columna, codigo: int) -> bool:
+    """Candado b2: estilo por categorias <=> hay columna. Devuelve si el estilo es por categorias."""
+    por_cat = estilo_por_categorias(estilo)
+    if por_cat and not columna:
+        raise HTTPException(status_code=codigo, detail="El estilo de esta capa es por categorias: elige la columna que las trae o cambia el estilo.")
+    if columna and not por_cat:
+        raise HTTPException(status_code=codigo, detail="Indicaste una columna de categorias, pero el estilo de la capa no es por categorias: cambia el estilo o quita la columna.")
+    return por_cat
+
+
+def _exigir_cobertura(estilo, columna: str, valores, codigo: int) -> None:
+    """Candado b: cobertura exacta del 100 %. Todo valor de clasif debe estar en las reglas del estilo."""
+    faltan = valores_sin_regla(estilo, valores)
+    if faltan:
+        mostrados = ", ".join(f'"{v}"' for v in faltan[:5]) + (f" (y {len(faltan) - 5} mas)" if len(faltan) > 5 else "")
+        raise HTTPException(
+            status_code=codigo,
+            detail=f'La columna "{columna}" trae {len(faltan)} valor(es) sin regla en el estilo: {mostrados}. Ajusta el estilo o elige otra columna.',
+        )
+
+
+def _leer_estilo_json(texto: str | None):
+    if texto is None or not texto.strip():
+        return None
+    try:
+        estilo = json.loads(texto)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="estilo_no_valido: no es un JSON") from exc
+    if not isinstance(estilo, dict):
+        raise HTTPException(status_code=422, detail="estilo_no_valido: debe ser un objeto JSON")
+    return estilo
 
 
 # ----------------------------------------------------------------------------------------------------------------------------
@@ -245,11 +317,13 @@ async def cargar_geometrias(
     archivo: UploadFile = File(...),
     columna_id_origen: str | None = Form(default=None),
     capa_gpkg: str | None = Form(default=None),
+    columna_clasif: str | None = Form(default=None),
     solo_validar: bool = False,
     authorization: str | None = Header(default=None),
 ):
     _validar_id(id_capa)
     uid = _uid_desde_jwt(authorization)
+    columna_clasif = columna_clasif if columna_clasif and columna_clasif.strip() else None
     with tempfile.TemporaryDirectory(prefix="sesim_ingesta_") as tmp:
         ruta = Path(tmp) / "subida.gpkg"
         sha, tam = await _guardar_subida(archivo, ruta)
@@ -257,7 +331,16 @@ async def cargar_geometrias(
         try:
             with conn.cursor() as cur:
                 _actuar_como(cur, uid)
+                # la base decide quien puede (403/404/409) y de paso devuelve el estilo guardado del borrador
+                cur.execute("select (core.autorizar_ingesta_capa(%s, 'borrador')).simbologia", (id_capa,))
+                estilo = cur.fetchone()[0]
+                _exigir_columna_con_estilo(estilo, columna_clasif, 422)
                 resultado = _ingerir(cur, id_capa, "borrador", ruta, columna_id_origen, capa_gpkg)
+                clasif = None
+                if columna_clasif:
+                    cur.execute("select core.asignar_clasif_capa(%s, 'borrador', %s)", (id_capa, columna_clasif))
+                    clasif = cur.fetchone()[0]
+                    _exigir_cobertura(estilo, columna_clasif, [c["valor"] for c in clasif["categorias"]], 422)
                 cur.execute("select core.cerrar_ingesta_capa(%s, 'borrador', %s)", (id_capa, archivo.filename))
                 cierre = cur.fetchone()[0]
             if solo_validar:
@@ -272,7 +355,7 @@ async def cargar_geometrias(
             raise
         finally:
             conn.close()
-    return {"guardado": not solo_validar, "sha256": sha, "bytes": tam, **resultado, **cierre}
+    return {"guardado": not solo_validar, "sha256": sha, "bytes": tam, **resultado, **cierre, **({"clasif": clasif} if clasif else {})}
 
 
 @router.post("/capas/{id_capa}/actualizacion/archivo")
@@ -281,11 +364,17 @@ async def guardar_archivo_actualizacion(
     archivo: UploadFile = File(...),
     columna_id_origen: str | None = Form(default=None),
     capa_gpkg: str | None = Form(default=None),
+    columna_clasif: str | None = Form(default=None),
+    estilo: str | None = Form(default=None),
     authorization: str | None = Header(default=None),
 ):
-    """Guarda (sin tocar la base) el archivo de una actualizacion y lo revisa: cuenta elementos y comprueba que se pueda leer."""
+    """Guarda (sin tocar la base) el archivo de una actualizacion y lo revisa: cuenta elementos y comprueba que se pueda leer.
+    Con columna_clasif ademas cuenta las categorias, aplica el tope y la cobertura contra el estilo que quedara en vigor
+    (el de `estilo`, si viene; si no, el vigente). `estilo` solo sirve para validar: aqui no se guarda."""
     _validar_id(id_capa)
     uid = _uid_desde_jwt(authorization)
+    columna_clasif = columna_clasif if columna_clasif and columna_clasif.strip() else None
+    estilo_propuesto = _leer_estilo_json(estilo)
     with closing(psycopg2.connect(DATABASE_URL)) as conn:
         with conn.cursor() as cur:
             _actuar_como(cur, uid)
@@ -293,7 +382,8 @@ async def guardar_archivo_actualizacion(
             if cur.fetchone()[0] != "capturista":
                 raise HTTPException(status_code=403, detail="Solo el Capturista sube el archivo de una actualizacion.")
             cur.execute(
-                "select estatus, activo, coalesce(metadatos_extra -> 'actualizacion_pendiente' ->> 'estado', '') from core.capa where id = %s",
+                "select estatus, activo, coalesce(metadatos_extra -> 'actualizacion_pendiente' ->> 'estado', ''), simbologia, core.tope_categorias() "
+                "from core.capa where id = %s",
                 (id_capa,),
             )
             fila = cur.fetchone()
@@ -303,25 +393,52 @@ async def guardar_archivo_actualizacion(
         raise HTTPException(status_code=409, detail=f"La capa {id_capa} esta en '{fila[0]}': la actualizacion aplica a capas vigentes.")
     if fila[2] == "pendiente":
         raise HTTPException(status_code=409, detail=f"La capa {id_capa} ya tiene una actualizacion esperando dictamen: no se cambia su archivo.")
+    tope = fila[4]
+    estilo_en_vigor = estilo_propuesto if estilo_propuesto else fila[3]
+    por_categorias = _exigir_columna_con_estilo(estilo_en_vigor, columna_clasif, 422)       # candado b2, antes de leer el archivo
 
     carpeta = STAGING_DIR / id_capa
     tmp_ruta = carpeta / "actualizacion.gpkg.parcial"
     sha, tam = await _guardar_subida(archivo, tmp_ruta)
     try:
         info, lotes = leer_gpkg(tmp_ruta, columna_id_origen, capa_gpkg)
+        if columna_clasif and columna_clasif not in info["columnas"]:
+            raise ErrorArchivo(f"la columna de categorias '{columna_clasif}' no existe en la capa '{info['capa_gpkg']}' (columnas: {', '.join(info['columnas'])})")
         n = 0
+        cuenta: dict[str, int] = {}
         for lote in lotes:               # recorre todo para detectar geometrias o identificadores ilegibles antes de proponer
             n += len(lote)
             if any(not e["id_origen"] for e in lote):
                 raise ErrorArchivo("hay elementos sin identificador en la columna elegida")
+            if columna_clasif:
+                for e in lote:
+                    v = e["propiedades"].get(columna_clasif)
+                    if isinstance(v, float):
+                        raise ErrorArchivo(f"la columna '{columna_clasif}' trae decimales: para categorias elige una columna de texto o de enteros")
+                    k = valor_categoria(v)
+                    cuenta[k] = cuenta.get(k, 0) + 1
     except ErrorArchivo as exc:
         tmp_ruta.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=f"archivo_no_valido: {exc}") from exc
+    categorias = None
+    if columna_clasif:
+        try:
+            if len(cuenta) > tope:       # candado a (el tope lo fija la base)
+                raise HTTPException(status_code=422, detail=f'La columna "{columna_clasif}" trae {len(cuenta)} valores distintos; el maximo para categorias es {tope}.')
+            if len(cuenta) < 2:
+                raise HTTPException(status_code=422, detail=f'La columna "{columna_clasif}" trae un solo valor: no distingue categorias.')
+            _exigir_cobertura(estilo_en_vigor, columna_clasif, cuenta.keys(), 422)      # candado b
+        except HTTPException:
+            tmp_ruta.unlink(missing_ok=True)
+            raise
+        categorias = [{"valor": k, "n": c} for k, c in sorted(cuenta.items(), key=lambda kv: (-kv[1], kv[0]))]
     final = carpeta / "actualizacion.gpkg"
     os.replace(tmp_ruta, final)
     meta = {"archivo": archivo.filename, "sha256": sha, "bytes": tam, "n_elementos": n, "columna_id_origen": info["columna_id_origen"],
-            "capa_gpkg": info["capa_gpkg"], "subido_por": uid}
+            "capa_gpkg": info["capa_gpkg"], "subido_por": uid, "columna_clasif": columna_clasif}
     (carpeta / "actualizacion.json").write_text(json.dumps(meta), encoding="utf-8")
+    if columna_clasif:
+        return {**meta, "n_categorias": len(categorias), "categorias": categorias, "cobertura": 1.0 if por_categorias else None}
     return meta
 
 
@@ -342,7 +459,7 @@ def resolver_actualizacion(id_capa: str, payload: ResolverIn, authorization: str
     try:
         with conn.cursor() as cur:
             _actuar_como(cur, uid)
-            resultado, cierre = None, None
+            resultado, cierre, clasif = None, None, None
             if payload.decision == "aprobar":
                 cur.execute("select core.exigir_rol(array['administrador','administrador_titular'], 'aprobar la actualizacion de una capa')")
                 cur.execute("select metadatos_extra -> 'actualizacion_pendiente' from core.capa where id = %s", (id_capa,))
@@ -355,8 +472,20 @@ def resolver_actualizacion(id_capa: str, payload: ResolverIn, authorization: str
                 meta = json.loads(ficha.read_text(encoding="utf-8"))
                 if meta.get("archivo") != prop.get("archivo") or int(meta.get("n_elementos", -1)) != int(prop.get("n_elementos", -2)):
                     raise HTTPException(status_code=409, detail="El archivo guardado no coincide con la propuesta (nombre o numero de elementos): el Capturista debe subirlo y proponerlo otra vez.")
-                # 1) ingesta (reemplaza), 2) aprobacion (cuatro ojos y demas reglas de la base), 3) cierre. Si algo falla, nada queda.
+                # estilo que quedara en vigor: el propuesto, o el vigente si la propuesta no trae uno
+                columna_clasif = meta.get("columna_clasif") or None
+                estilo_en_vigor = prop.get("simbologia") if isinstance(prop.get("simbologia"), dict) and prop.get("simbologia") else None
+                if estilo_en_vigor is None:
+                    cur.execute("select simbologia from core.capa where id = %s", (id_capa,))
+                    estilo_en_vigor = cur.fetchone()[0]
+                _exigir_columna_con_estilo(estilo_en_vigor, columna_clasif, 409)
+                # 1) ingesta (reemplaza), 1b) clasif desde la columna, 2) aprobacion (cuatro ojos y demas reglas de la base), 3) cierre.
+                #    Si algo falla, nada queda.
                 resultado = _ingerir(cur, id_capa, "actualizacion", ruta, meta.get("columna_id_origen"), meta.get("capa_gpkg"))
+                if columna_clasif:
+                    cur.execute("select core.asignar_clasif_capa(%s, 'actualizacion', %s)", (id_capa, columna_clasif))
+                    clasif = cur.fetchone()[0]
+                    _exigir_cobertura(estilo_en_vigor, columna_clasif, [c["valor"] for c in clasif["categorias"]], 409)
                 cur.execute("select api.fn_resolver_actualizacion_capa(%s, 'aprobar', %s)", (id_capa, payload.comentario))
                 cur.execute("select core.cerrar_ingesta_capa(%s, 'actualizacion', %s)", (id_capa, meta.get("archivo")))
                 cierre = cur.fetchone()[0]
@@ -372,4 +501,4 @@ def resolver_actualizacion(id_capa: str, payload: ResolverIn, authorization: str
     finally:
         conn.close()
     shutil.rmtree(carpeta, ignore_errors=True)          # ya no hace falta el archivo guardado (aprobado o rechazado)
-    return {"decision": payload.decision, "ingesta": resultado, "cierre": cierre}
+    return {"decision": payload.decision, "ingesta": resultado, "cierre": cierre, "clasif": clasif}
