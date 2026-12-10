@@ -13,16 +13,23 @@
  *        (umbral vigente de api.umbral_publico: el del indicador o el global; 90/70 si no hay)
  *   sin meta numérica: compara contra la línea base según la tendencia
  *        mejora · estable · retrocede
+ *        Si el indicador no tiene tendencia (vacía), no hay dirección con qué calificar el
+ *        cambio: «sin dirección» (acuerdo de semaforización, decisión 13). Con meta numérica la
+ *        fórmula del avance no depende de la tendencia, así que el color se calcula igual.
  *
  * Módulo puro.
  */
+const GRIS_NEUTRO = '#9CA3AF';
+
 export const COLORES_SEMAFORO = {
   verde: '#10B981',
   amarillo: '#F59E0B',
   rojo: '#EF4444',
   mejora: '#10B981',
-  estable: '#9CA3AF',
+  estable: GRIS_NEUTRO,
   retrocede: '#EF4444',
+  // Mismo gris que «estable» mientras se aprueba la propuesta de rótulos y colores de la tarjeta.
+  'sin dirección': GRIS_NEUTRO,
   'sin línea base': '#BCA986',
   'línea base establecida': '#6B8FB5',
   'sin dato': '#D1D5DB',
@@ -53,13 +60,15 @@ export function fnSemaforo({ valor, linea_base, valor_meta, tendencia, umbral = 
   const v = Number(valor);
   const lb = Number(linea_base);
   if (esLineaBase({ valor: v, linea_base: lb, anio, anio_linea_base })) return 'línea base establecida';
-  const s = tendencia === 'Descendente' ? -1 : 1;
   if (valor_meta !== null && valor_meta !== undefined && valor_meta !== '' && Number(valor_meta) !== lb) {
     const avance = (v - lb) / (Number(valor_meta) - lb);
     if (avance * 100 >= Number(umbral.verde_desde)) return 'verde';
     if (avance * 100 >= Number(umbral.amarillo_desde)) return 'amarillo';
     return 'rojo';
   }
+  // Sin meta numérica la dirección sale de la tendencia; si no la hay, no se inventa una.
+  const s = tendencia === 'Descendente' ? -1 : tendencia === 'Ascendente' ? 1 : 0;
+  if (s === 0) return 'sin dirección';
   if (s * (v - lb) > 0) return 'mejora';
   if (s * (v - lb) < 0) return 'retrocede';
   return 'estable';

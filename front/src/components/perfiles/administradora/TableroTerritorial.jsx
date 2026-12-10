@@ -12,8 +12,8 @@ import './VisorCampos.css';
  * la misma función F04 del geovisor público (lib/sesim/semaforo.js), con el umbral vigente de cada indicador.
  * El panel es flotante y el mapa sigue a la vista: al elegir un indicador en «Semáforo», los municipios se pintan con su color.
  */
-const ORDEN = ['verde', 'mejora', 'amarillo', 'estable', 'rojo', 'retrocede', 'línea base establecida', 'sin línea base', 'sin dato'];
-const ROTULO = { verde: 'En meta', mejora: 'Mejora', amarillo: 'Atención', estable: 'Estable', rojo: 'Rezago', retrocede: 'Retrocede', 'línea base establecida': 'Línea base establecida', 'sin línea base': 'Sin línea base', 'sin dato': 'Sin dato' };
+const ORDEN = ['verde', 'mejora', 'amarillo', 'estable', 'rojo', 'retrocede', 'sin dirección', 'línea base establecida', 'sin línea base', 'sin dato'];
+const ROTULO = { verde: 'En meta', mejora: 'Mejora', amarillo: 'Atención', estable: 'Estable', rojo: 'Rezago', retrocede: 'Retrocede', 'sin dirección': 'Sin dirección', 'línea base establecida': 'Línea base establecida', 'sin línea base': 'Sin línea base', 'sin dato': 'Sin dato' };
 
 function useDatosTablero() {
   const [estado, setEstado] = useState({ cat: null, error: '' });
