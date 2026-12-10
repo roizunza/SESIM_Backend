@@ -86,7 +86,7 @@ const anilloAbierto = (g) => {
 
 /**
  * Revisa el archivo. Devuelve:
- *  { filas: [{ que, encontrado, bien, ayuda }], valido, n, tipo, columnas, identificadores: { columna: { bien, texto } },
+ *  { filas: [{ que, encontrado, bien, ayuda }], valido, n, tipo, columnas, llavePrimaria, identificadores: { columna: { bien, texto } },
  *    tabla, geojson (vista previa, hasta 20,000 elementos), vistaParcial,
  *    categorias: { columna: { elegible, motivo, nValores, categorias: [{ valor, n }] } }   (columnas que sirven para una simbología por categorías),
  *    valoresVista: { columna: [valor de categoría de cada elemento de la vista previa, en el mismo orden] } }
@@ -131,7 +131,10 @@ export async function revisarGeoPackage(archivo, tipoEsperado = null) {
 
     const n = Number(q(`SELECT COUNT(*) FROM ${comilla(tabla)}`)[0][0]);
     fila('Elementos', String(n), n > 0, 'La capa no puede estar vacía.');
-    const columnas = q(`PRAGMA table_info(${comilla(tabla)})`).map((r) => r[1]).filter((c) => c !== colGeom);
+    const infoColumnas = q(`PRAGMA table_info(${comilla(tabla)})`);
+    const columnas = infoColumnas.map((r) => r[1]).filter((c) => c !== colGeom);
+    // Llave primaria interna del GeoPackage (la que el servicio usa como identificador cuando no se indica una columna).
+    const llavePrimaria = infoColumnas.find((r) => Number(r[5]) === 1)?.[1] ?? null;
 
     // Columnas que sirven para categorías (texto o enteros, 2 a 15 valores): se calcula antes del recorrido para traer, junto con cada
     // geometría, el valor de esas columnas y así dibujar la vista previa por categorías sin releer el archivo.
@@ -194,7 +197,7 @@ export async function revisarGeoPackage(archivo, tipoEsperado = null) {
     });
 
     const valido = filas.every((x) => x.bien) && n > 0;
-    return { filas, valido, n, tipo, columnas, campos, identificadores, tabla, geojson: { type: 'FeatureCollection', features: vista }, vistaParcial: n > vista.length, categorias, valoresVista };
+    return { filas, valido, n, tipo, columnas, llavePrimaria, campos, identificadores, tabla, geojson: { type: 'FeatureCollection', features: vista }, vistaParcial: n > vista.length, categorias, valoresVista };
   } catch (e) {
     return fallo('Lectura del archivo', 'No se pudo leer', `${MENSAJE_FORMATO} (${e.message})`);
   } finally {

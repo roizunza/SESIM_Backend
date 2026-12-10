@@ -10,6 +10,7 @@ import { revisarGeoPackage, TOPE_MB, MENSAJE_FORMATO } from './gpkg';
 import { MODO_REVISION_DISENO } from './candados';
 import { CATEGORIAS } from './categorias';
 import PasoEstilo from './PasoEstilo';
+import { IDENT_AUTO, elegirIdentificador, autoDisponible, identificadorOk, columnaParaServicio, columnaEfectiva } from './identificador';
 import { derivarEstilo, describirEstilo, conClasif, esPorCategorias, PALETA } from './estiloNuevo';
 import '../comun/Comun.css';
 import './CapaCaptura.css';
@@ -40,22 +41,19 @@ import './CapaCaptura.css';
  * archivo pasa la revisión) y las capas del catálogo se pueden encender como referencia. El estado de la subida vive MIENTRAS el componente
  * esté montado: el layout lo mantiene montado y solo lo oculta al minimizar, así que minimizar no pierde nada (archivo, ficha ni paso).
  * Al actualizar, la versión vigente de la capa se enciende sola como referencia para ver en el mismo mapa lo viejo contra lo nuevo.
- * Identificador de los elementos: el sistema usa una columna válida del archivo (id, folio, clave, fid…) y, si no hay, numera 1..N; la persona no
- * tiene que entender de columnas (queda una opción avanzada).
+ * Identificador de los elementos: el sistema usa una columna válida del archivo (id, folio, clave, fid…) y, si no hay, deja que el servicio use la
+ * llave primaria interna del GeoPackage (ver identificador.js); la persona no tiene que entender de columnas (queda una opción avanzada).
  */
 const GEOM_LEAFLET = { Punto: 'point', Línea: 'line', Polígono: 'polygon' };
 const PERIODICIDADES = ['Anual', 'Bienal', 'Quinquenal', 'Decenal', 'Irregular', 'No planeada'];
 const PASOS_LINAJE = ['Descarga de una fuente oficial', 'Captura o levantamiento en campo', 'Digitalización', 'Integración de varias fuentes', 'Homologación de atributos', 'Reproyección a EPSG:4326'];
 const MOTIVOS = ['Ampliación (se agregan elementos)', 'Depuración (se corrigen o quitan elementos)', 'Actualización de corte', 'Corrección de errores'];
 const UMBRAL_VARIACION = 0.2;
-export const IDENT_AUTO = '__auto__';   // el servicio numera los elementos 1..N
 // Estado del paso «Estilo» mientras no hay un archivo revisado.
 const SIN_ESTILO = Object.freeze({ puedeConservar: false, vigenteCat: false, pesos: null, accion: 'cambiar', estilo: null, enviaEstilo: true, columnaClasif: null, columnaUsada: '', cobertura: null, falta: 'Subir un GeoPackage que pase la revisión' });
-const IDENT_PREFERIDAS = ['id_origen', 'id', 'ID', 'Id', 'cve', 'clave', 'folio', 'fid'];
 const BASE_PUBLICA = import.meta.env?.BASE_URL ?? '/';
 const PLANTILLAS = [['Puntos', 'plantilla_puntos.gpkg'], ['Líneas', 'plantilla_lineas.gpkg'], ['Polígonos', 'plantilla_poligonos.gpkg']];
-/** Columna que identificará a cada elemento: la primera válida (única y sin vacíos) entre las habituales; si no hay, numeración automática. */
-export const elegirIdentificador = (r) => IDENT_PREFERIDAS.find((c) => r?.columnas?.includes(c) && r.identificadores?.[c]?.bien) ?? IDENT_AUTO;
+export { IDENT_AUTO, elegirIdentificador };
 const normalizar = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['las', 'los', 'del', 'por', 'con', 'una', 'para', 'capa'].includes(w));
 /** Títulos ya registrados que se parecen al que se escribe (misma idea con otras palabras): ayuda a no duplicar, no bloquea. */
 export const titulosParecidos = (titulo, capas, idIgnorar = null) => {
@@ -146,8 +144,8 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
   useEffect(() => { if (actualizar && base?.id) referenciaRef.current?.(base.id); }, [actualizar, base?.id]);
 
   // ---- Archivo ----
-  const ident = revision?.identificadores?.[colId] ?? null;
-  const archivoOk = !!(revision?.valido && colId && (colId === IDENT_AUTO || ident?.bien));
+  const archivoOk = identificadorOk(revision, colId);
+  const idOrigen = columnaEfectiva(revision, colId);   // columna que de verdad identifica a los elementos (en automático, la llave primaria del archivo)
   // ---- Estilo ----
   const geomArchivo = revision?.tipo ?? base?.tipo_geometria ?? null;
   const estiloBase = actualizar ? base?.estiloBase ?? null : null;
@@ -224,7 +222,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       // Sube el archivo a servicio-procesos. Si falla, la ficha ya quedó guardada: se dice con claridad y se puede reintentar aquí mismo o desde «Sin enviar».
       const cargarGeometrias = async (idCapa) => {
         try {
-          const r = await subirGeometrias(idCapa, archivo, { columna: colId, columnaClasif: d.columnaClasif });
+          const r = await subirGeometrias(idCapa, archivo, { columna: columnaParaServicio(colId), columnaClasif: d.columnaClasif });
           return r.n_elementos;
         } catch (e) {
           onGuardada?.(idCapa);
@@ -233,10 +231,10 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       };
       if (actualizar && vigente) {
         // 1) el archivo se guarda en el servicio (se revisa completo, la base no se toca); 2) se propone con el conteo real que devolvió.
-        const guardado = await guardarArchivoActualizacion(base.id, archivo, { columna: colId, columnaClasif: d.columnaClasif, estilo: d.enviaEstilo ? d.estilo : null });
+        const guardado = await guardarArchivoActualizacion(base.id, archivo, { columna: columnaParaServicio(colId), columnaClasif: d.columnaClasif, estilo: d.enviaEstilo ? d.estilo : null });
         await proponerActualizacionCapa(base.id, {
           archivo: archivo.name, n_elementos: guardado.n_elementos, fecha_corte: ficha.corte, motivo: ficha.motivo, justificacion: ficha.justificacion.trim(),
-          columna_id_origen: colId, variacion_elementos: Number(variacion.toFixed(3)), indicadores_agregar: extra, campos: revision.campos,
+          columna_id_origen: idOrigen, variacion_elementos: Number(variacion.toFixed(3)), indicadores_agregar: extra, campos: revision.campos,
           ...(d.enviaEstilo ? { simbologia: d.estilo } : {}),
         });
         setEstado({ ocupado: false, error: '', aviso: '', n: null, hecho: `Tu propuesta de actualización de ${base.id} quedó enviada. La capa sigue vigente hasta que la administración la apruebe o la rechace.` });
@@ -246,7 +244,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       if (actualizar) {
         await guardarCapa({
           id: base.id, n_elementos: revision.n, archivo: archivo.name, ...(d.enviaEstilo ? { simbologia: d.estilo } : {}),
-          metadatos_extra: { fecha_corte: ficha.corte, motivo_actualizacion: ficha.motivo, justificacion_actualizacion: ficha.justificacion.trim(), columna_id_origen: colId, campos: revision.campos, variacion_elementos: Number(variacion.toFixed(3)) },
+          metadatos_extra: { fecha_corte: ficha.corte, motivo_actualizacion: ficha.motivo, justificacion_actualizacion: ficha.justificacion.trim(), columna_id_origen: idOrigen, campos: revision.campos, variacion_elementos: Number(variacion.toFixed(3)) },
         });
         cargados = await cargarGeometrias(base.id);
         for (const ind of extra) {
@@ -259,7 +257,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
           n_elementos: revision.n, archivo: archivo.name, simbologia: d.estilo,
           metadatos_extra: {
             custodio: ficha.custodio, fuente_origen: ficha.fuente, linaje, sistema_coordenadas: 'EPSG:4326 — WGS 84',
-            periodicidad: ficha.periodicidad, fecha_corte: ficha.corte, categoria: destino.cat, columna_id_origen: colId, campos: revision.campos,
+            periodicidad: ficha.periodicidad, fecha_corte: ficha.corte, categoria: destino.cat, columna_id_origen: idOrigen, campos: revision.campos,
           },
         });
         id = fila.id;                       // el identificador definitivo lo asignó el servidor
@@ -434,16 +432,18 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                       </table>
                       {revision.valido && (
                         <>
-                          <p className="cc-veredicto cc-veredicto--ok">
-                            <CheckCircle2 size={16} aria-hidden="true" /> {colId === IDENT_AUTO
-                              ? <>Tus {revision.n.toLocaleString('es-MX')} elementos se numerarán del 1 al {revision.n.toLocaleString('es-MX')}: el archivo no trae una columna de código única.</>
+                          <p className={`cc-veredicto ${archivoOk ? 'cc-veredicto--ok' : 'cc-veredicto--mal'}`} role="status">
+                            {archivoOk ? <CheckCircle2 size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />} {colId === IDENT_AUTO
+                              ? (autoDisponible(revision)
+                                ? <>El archivo no trae una columna de código conocida: cada elemento se identificará con su numeración interna del archivo (columna «{revision.llavePrimaria}»), que no se repite.</>
+                                : <>El archivo no trae una numeración interna que sirva como identificador. Abre «Opciones avanzadas» y elige una columna con un valor distinto en cada elemento.</>)
                               : <>Cada elemento se identificará con la columna «{colId}», que no se repite.</>}
                           </p>
                           <details className="cc-avanzado">
                             <summary>Opciones avanzadas: cambiar cómo se identifica cada elemento</summary>
                             <label className="cc-campo"><span className="cc-et">Identificador de cada elemento</span>
                               <select className="form-input" value={colId} onChange={(e) => setColId(e.target.value)}>
-                                <option value={IDENT_AUTO}>Numerar automáticamente (1, 2, 3…)</option>
+                                <option value={IDENT_AUTO}>{revision.llavePrimaria ? `Numeración interna del archivo («${revision.llavePrimaria}»)` : 'Numeración interna del archivo (no disponible)'}</option>
                                 {revision.columnas.filter((c) => revision.identificadores?.[c]?.bien).map((c) => <option key={c} value={c}>Usar la columna «{c}»</option>)}
                               </select>
                               <small>Solo aparecen las columnas que tienen un valor distinto en todos los elementos.</small>
