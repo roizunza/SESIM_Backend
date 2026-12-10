@@ -1,5 +1,6 @@
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import { analizarColumnas, sqlValorCategoria } from './categoriasArchivo';
 
 /**
  * Revisión de un archivo GeoPackage (.gpkg) en el navegador, sin enviarlo a ningún lado.
@@ -86,7 +87,9 @@ const anilloAbierto = (g) => {
 /**
  * Revisa el archivo. Devuelve:
  *  { filas: [{ que, encontrado, bien, ayuda }], valido, n, tipo, columnas, identificadores: { columna: { bien, texto } },
- *    tabla, geojson (vista previa, hasta 20,000 elementos), vistaParcial }
+ *    tabla, geojson (vista previa, hasta 20,000 elementos), vistaParcial,
+ *    categorias: { columna: { elegible, motivo, nValores, categorias: [{ valor, n }] } }   (columnas que sirven para una simbología por categorías),
+ *    valoresVista: { columna: [valor de categoría de cada elemento de la vista previa, en el mismo orden] } }
  * Nunca lanza: si el archivo no sirve, `valido` es false y `filas` dice por qué.
  */
 export async function revisarGeoPackage(archivo, tipoEsperado = null) {
@@ -130,15 +133,23 @@ export async function revisarGeoPackage(archivo, tipoEsperado = null) {
     fila('Elementos', String(n), n > 0, 'La capa no puede estar vacía.');
     const columnas = q(`PRAGMA table_info(${comilla(tabla)})`).map((r) => r[1]).filter((c) => c !== colGeom);
 
+    // Columnas que sirven para categorías (texto o enteros, 2 a 15 valores): se calcula antes del recorrido para traer, junto con cada
+    // geometría, el valor de esas columnas y así dibujar la vista previa por categorías sin releer el archivo.
+    await pausa();
+    const categorias = analizarColumnas(q, tabla, columnas.slice(0, 80));
+    const elegibles = Object.keys(categorias).filter((c) => categorias[c].elegible);
+    const valoresVista = Object.fromEntries(elegibles.map((c) => [c, []]));
+
     // Recorre las geometrías una sola vez.
     await pausa();
     const familias = new Set();
     const acc = { minx: Infinity, maxx: -Infinity, miny: Infinity, maxy: -Infinity, noNum: 0 };
     let vacias = 0; let noSoportadas = 0; let abiertos = 0; let fuera = 0;
     const vista = [];
-    const st = db.prepare(`SELECT ${comilla(colGeom)} FROM ${comilla(tabla)}`);
+    const st = db.prepare(`SELECT ${[comilla(colGeom), ...elegibles.map(sqlValorCategoria)].join(', ')} FROM ${comilla(tabla)}`);
     while (st.step()) {
-      const { geometry, vacia, noSoportada } = leerGeometriaGpkg(st.get()[0]);
+      const fila = st.get();
+      const { geometry, vacia, noSoportada } = leerGeometriaGpkg(fila[0]);
       if (noSoportada) noSoportadas += 1;
       if (!geometry || vacia) { vacias += 1; continue; }
       const f = FAMILIA[geometry.type.toUpperCase()];
@@ -149,7 +160,10 @@ export async function revisarGeoPackage(archivo, tipoEsperado = null) {
       acc.minx = Math.min(acc.minx, e.minx); acc.maxx = Math.max(acc.maxx, e.maxx); acc.miny = Math.min(acc.miny, e.miny); acc.maxy = Math.max(acc.maxy, e.maxy);
       if (e.minx < CAJA.oeste || e.maxx > CAJA.este || e.miny < CAJA.sur || e.maxy > CAJA.norte) fuera += 1;
       if (anilloAbierto(geometry)) abiertos += 1;
-      if (vista.length < MAX_VISTA_PREVIA) vista.push({ type: 'Feature', properties: {}, geometry });
+      if (vista.length < MAX_VISTA_PREVIA) {
+        vista.push({ type: 'Feature', properties: {}, geometry });
+        elegibles.forEach((c, i) => valoresVista[c].push(fila[i + 1]));
+      }
     }
     st.free();
 
@@ -180,7 +194,7 @@ export async function revisarGeoPackage(archivo, tipoEsperado = null) {
     });
 
     const valido = filas.every((x) => x.bien) && n > 0;
-    return { filas, valido, n, tipo, columnas, campos, identificadores, tabla, geojson: { type: 'FeatureCollection', features: vista }, vistaParcial: n > vista.length };
+    return { filas, valido, n, tipo, columnas, campos, identificadores, tabla, geojson: { type: 'FeatureCollection', features: vista }, vistaParcial: n > vista.length, categorias, valoresVista };
   } catch (e) {
     return fallo('Lectura del archivo', 'No se pudo leer', `${MENSAJE_FORMATO} (${e.message})`);
   } finally {

@@ -127,6 +127,7 @@ export async function cargarArbolCapas({ incluirBorrador = false, perfil = null 
       instrumento: c.id_instrumento ? instrumentos.get(c.id_instrumento) ?? null : null,
       colorBase,
       fuenteSimbologia: fuente,
+      estiloBase: qgis,        // el estilo crudo de la base (o null): el asistente del Capturista lo necesita para conservarlo o heredar su grosor
       simbologia: construirSimbologia(c, qgis, colorBase, c.nomenclatura === 'NAT' ? PALETA_NATURAL : PALETA_CATEGORICA),
     };
     capasPorId.set(c.id, enriquecida);

@@ -36,13 +36,21 @@ export const bajaCapa = (id, activo = false) => rpc('fn_baja_capa', { p_id: id, 
 /**
  * Bloque A: el navegador nunca escribe geometrías; sube el .gpkg a servicio-procesos, que las ingiere en UNA transacción
  * a nombre de la persona (reemplaza las anteriores del borrador, no las duplica). `soloValidar` corre todo y revierte.
- * Devuelve { guardado, insertados, n_elementos, por_metodo, ... }.
+ * `columnaClasif` (punto 2): copia esa columna a `clasif` para la simbología por categorías; el servicio y la base aplican el tope de
+ * valores distintos y comprueban que el estilo guardado de la capa cubra todos los valores (candados a, b y b2).
+ * Devuelve { guardado, insertados, n_elementos, por_metodo, clasif?, ... }.
  */
-export const subirGeometrias = (id, archivo, { columna = null, soloValidar = false } = {}) =>
-  backend.procesosArchivo(`/capas/${encodeURIComponent(id)}/geometrias`, archivo, { campos: { columna_id_origen: columna }, query: soloValidar ? '?solo_validar=true' : '' });
-/** Guarda en el servicio el archivo de una actualización de capa VIGENTE (la base no se toca hasta que la administración aprueba). */
-export const guardarArchivoActualizacion = (id, archivo, { columna = null } = {}) =>
-  backend.procesosArchivo(`/capas/${encodeURIComponent(id)}/actualizacion/archivo`, archivo, { campos: { columna_id_origen: columna } });
+export const subirGeometrias = (id, archivo, { columna = null, columnaClasif = null, soloValidar = false } = {}) =>
+  backend.procesosArchivo(`/capas/${encodeURIComponent(id)}/geometrias`, archivo, { campos: { columna_id_origen: columna, columna_clasif: columnaClasif }, query: soloValidar ? '?solo_validar=true' : '' });
+/**
+ * Guarda en el servicio el archivo de una actualización de capa VIGENTE (la base no se toca hasta que la administración aprueba).
+ * `columnaClasif` y `estilo` (el estilo que se va a proponer, solo para validar: no se guarda aquí) activan los candados de categorías
+ * al subir; al aprobar, el servicio los vuelve a comprobar contra la base. Devuelve { n_elementos, columna_clasif, categorias?, cobertura?, ... }.
+ */
+export const guardarArchivoActualizacion = (id, archivo, { columna = null, columnaClasif = null, estilo = null } = {}) =>
+  backend.procesosArchivo(`/capas/${encodeURIComponent(id)}/actualizacion/archivo`, archivo, {
+    campos: { columna_id_origen: columna, columna_clasif: columnaClasif, estilo: estilo ? JSON.stringify(estilo) : null },
+  });
 
 /* ---------- Instrumentos (D-20) ---------- */
 export const guardarInstrumento = (datos) => rpc('fn_guardar_instrumento', { p_datos: datos });

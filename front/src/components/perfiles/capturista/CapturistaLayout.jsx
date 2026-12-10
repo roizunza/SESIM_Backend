@@ -19,6 +19,8 @@ import { usePanelLateral } from '../../../lib/sesim/usePanelLateral';
 import { useSesion } from '../../../lib/sesim/sesion';
 import { useMediciones, enviarMedicionApi, ultimoDictamenDe } from '../../../lib/sesim/medicionesApi';
 import { construirSimbologia } from '../../../lib/sesim/simbologia';
+import { toPathOptions, toPointLayer } from '../../../lib/leafletSymbology';
+import { colorDeEstilo } from './estiloNuevo';
 import '../comun/Comun.css';
 
 /**
@@ -40,7 +42,7 @@ const PASOS_GUIA_TODOS = [
     { marca: '1', texto: 'Subir capa: la agregas a un grupo o indicador que ya existe, nunca de la nada.' },
     { marca: '2', texto: 'Actualizar capa: subes la versión nueva y explicas el cambio. Si la capa ya está vigente, tu cambio se manda como propuesta y la administración lo dictamina.' },
     ...(CAPTURA_MEDICIONES ? [{ marca: '3', texto: 'Capturar medición: el valor de un indicador por municipio y periodo.' }] : [])] },
-  { id: 'archivo', sel: '.cap-subir', titulo: 'El archivo, siempre GeoPackage', texto: 'Solo se acepta un GeoPackage (.gpkg) de hasta 50 MB, en EPSG:4326 y con una sola capa de elementos. El sistema lo revisa al instante y, si no pasa, te dice qué corregir. Mientras subes, tu capa se ve en el mapa (en guinda) y puedes encender otras como referencia. Con «Minimizar» ves el mapa completo sin perder nada. Los campos con asterisco (*) son obligatorios.' },
+  { id: 'archivo', sel: '.cap-subir', titulo: 'El archivo, siempre GeoPackage', texto: 'Solo se acepta un GeoPackage (.gpkg) de hasta 50 MB, en EPSG:4326 y con una sola capa de elementos. El sistema lo revisa al instante y, si no pasa, te dice qué corregir. Mientras subes, tu capa se ve en el mapa (en guinda hasta que eliges su estilo; después, con ese estilo) y puedes encender otras como referencia. Con «Minimizar» ves el mapa completo sin perder nada. Los campos con asterisco (*) son obligatorios.' },
   { id: 'abrir-panel', sel: '.cap-toggle', selMovil: '.panel-fab', titulo: 'Abre o pliega tu panel', texto: 'Muestra tu panel completo o lo deja como una barra de íconos para tener más mapa.' },
   { id: 'pestanas', sel: '.cap-pestanas', titulo: 'Dos pestañas: Catálogo y Mi mesa de trabajo', texto: 'Catálogo es para explorar y elegir capas; Mi mesa de trabajo es para saber qué está pendiente de ti. Cambia entre una y otra cuando quieras.' },
   { id: 'categorias', sel: '.cap-segmentos', titulo: 'El catálogo, en tres categorías', texto: 'Cada capa pertenece a una categoría. Al subir o actualizar eliges la misma, así que el orden es siempre el mismo.', items: [
@@ -60,7 +62,8 @@ const PASOS_GUIA_TODOS = [
 const PASOS_GUIA = PASOS_GUIA_TODOS;
 
 const COLOR_PREVIA = '#9F2241';
-// La capa en edición se distingue de las de referencia: trazo guinda grueso (discontinuo en líneas/polígonos) y puntos con borde blanco.
+// Sin estilo elegido todavía, la capa en edición se distingue de las de referencia: trazo guinda grueso (discontinuo en líneas/polígonos) y puntos con borde blanco.
+// Con estilo elegido (paso «Estilo» del asistente) se dibuja tal como quedará, con el mismo resolutor que el resto de las capas.
 const estiloVistaPrevia = { color: COLOR_PREVIA, weight: 3, fillColor: COLOR_PREVIA, fillOpacity: 0.22, dashArray: '6 4' };
 const estiloPuntoPrevia = { radius: 7, color: '#ffffff', weight: 2, fillColor: COLOR_PREVIA, fillOpacity: 0.95 };
 
@@ -112,8 +115,18 @@ const CapturistaLayout = () => {
     if (!vistaPrevia) return null;
     const c = vistaPrevia.capa;
     const titulo = `En edición · ${c.titulo}`;
-    return { ...c, titulo, sinClave: true, colorBase: COLOR_PREVIA, simbologia: construirSimbologia({ titulo, clases: [] }, null, COLOR_PREVIA) };
+    const color = colorDeEstilo(vistaPrevia.estilo) ?? COLOR_PREVIA;
+    return { ...c, titulo, sinClave: true, colorBase: color, simbologia: construirSimbologia({ titulo, clases: [] }, vistaPrevia.estilo ?? null, color) };
   }, [vistaPrevia]);
+  // Cómo se dibuja la vista previa: con el estilo elegido (resolutor real) o, mientras no haya, en guinda.
+  const dibujoPrevia = useMemo(() => {
+    if (!vistaPrevia?.estilo || !capaPrevia) return null;
+    const simboloDe = capaPrevia.simbologia.simboloDe;
+    return {
+      style: (f) => toPathOptions(simboloDe(f.properties), 1),
+      pointToLayer: (f, ll) => toPointLayer(simboloDe(f.properties), ll, 1) ?? L.circleMarker(ll, toPathOptions(null, 1)),
+    };
+  }, [vistaPrevia, capaPrevia]);
   const capasLeyenda = useMemo(() => (capaPrevia ? [...capasEnMapa.filter((c) => c.id !== capaPrevia.id), capaPrevia] : capasEnMapa), [capasEnMapa, capaPrevia]);
   const configDe = useCallback((id) => configPorCapa[id] ?? CONFIG_INICIAL, [configPorCapa]);
 
@@ -185,7 +198,7 @@ const CapturistaLayout = () => {
   // El asistente manda aquí la vista previa de su archivo (o null al quitarla). Solo centra el mapa cuando es un archivo nuevo.
   const mostrarVistaPrevia = useCallback((p) => {
     if (!p) { setVistaPrevia(null); return; }
-    setVistaPrevia({ capa: p.capa, geojson: p.geojson, parcial: p.parcial, n: p.n });
+    setVistaPrevia({ capa: p.capa, geojson: p.geojson, estilo: p.estilo ?? null, parcial: p.parcial, n: p.n });
     if (p.centrar) centrarEn(p.geojson);
   }, [centrarEn]);
 
@@ -206,10 +219,10 @@ const CapturistaLayout = () => {
       >
         {vistaPrevia && (
           <GeoJSON
-            key={vistaPrevia.capa.id + (vistaPrevia.geojson.features?.length ?? 0)}
+            key={vistaPrevia.capa.id + (vistaPrevia.geojson.features?.length ?? 0) + (vistaPrevia.estilo ? JSON.stringify(vistaPrevia.estilo) : '')}
             data={vistaPrevia.geojson}
-            style={estiloVistaPrevia}
-            pointToLayer={(f, ll) => L.circleMarker(ll, estiloPuntoPrevia)}
+            style={dibujoPrevia?.style ?? estiloVistaPrevia}
+            pointToLayer={dibujoPrevia?.pointToLayer ?? ((f, ll) => L.circleMarker(ll, estiloPuntoPrevia))}
           />
         )}
       </MapaCaptura>
@@ -265,7 +278,7 @@ const CapturistaLayout = () => {
         </div>
       )}
       {vistaPrevia && subida && (
-        <div className="cc-etiqueta-previa" role="note"><Eye size={14} aria-hidden="true" /> <span>En edición: <b>{vistaPrevia.n.toLocaleString('es-MX')}</b> elementos de tu archivo (guinda){vistaPrevia.parcial ? `; se dibujan ${vistaPrevia.geojson.features.length.toLocaleString('es-MX')}` : ''}. Las demás capas que enciendas son de referencia.</span></div>
+        <div className="cc-etiqueta-previa" role="note"><Eye size={14} aria-hidden="true" /> <span>En edición: <b>{vistaPrevia.n.toLocaleString('es-MX')}</b> elementos de tu archivo{vistaPrevia.estilo ? ', con el estilo del paso «Estilo»' : ' (guinda, mientras eliges el estilo)'}{vistaPrevia.parcial ? `; se dibujan ${vistaPrevia.geojson.features.length.toLocaleString('es-MX')}` : ''}. Las demás capas que enciendas son de referencia.</span></div>
       )}
 
       {(error || errorArbol) && <div className="aviso aviso-error cap-aviso-flotante">No se pudo cargar el catálogo: {error || errorArbol}</div>}

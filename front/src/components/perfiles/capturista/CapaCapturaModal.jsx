@@ -9,6 +9,8 @@ import { proponerActualizacionCapa } from './actualizacionApi';
 import { revisarGeoPackage, TOPE_MB, MENSAJE_FORMATO } from './gpkg';
 import { MODO_REVISION_DISENO } from './candados';
 import { CATEGORIAS } from './categorias';
+import PasoEstilo from './PasoEstilo';
+import { derivarEstilo, describirEstilo, conClasif, esPorCategorias, PALETA } from './estiloNuevo';
 import '../comun/Comun.css';
 import './CapaCaptura.css';
 
@@ -22,6 +24,8 @@ import './CapaCaptura.css';
  * El sistema asigna el identificador, el instrumento, el tipo de geometría y el número de elementos.
  *
  * Archivo: solo GeoPackage (.gpkg) en EPSG:4326; se revisa en el navegador (ver gpkg.js).
+ * Estilo (punto 2): un paso propio entre el archivo y la ficha. Un solo color o por categorías (una columna del archivo); al actualizar se
+ * puede conservar el estilo actual. Lo que se decide lo arma `derivarEstilo` (estiloNuevo.js); aquí solo se conecta con la pantalla y con el guardado.
  * Texto abierto solo en: título (capa nueva), propósito, nota de linaje y justificación de la actualización.
  *
  * `MODO_REVISION_DISENO` (candados.js) abre el botón «Siguiente» para recorrer el diseño sin cumplir los requisitos;
@@ -45,6 +49,8 @@ const PASOS_LINAJE = ['Descarga de una fuente oficial', 'Captura o levantamiento
 const MOTIVOS = ['Ampliación (se agregan elementos)', 'Depuración (se corrigen o quitan elementos)', 'Actualización de corte', 'Corrección de errores'];
 const UMBRAL_VARIACION = 0.2;
 export const IDENT_AUTO = '__auto__';   // el servicio numera los elementos 1..N
+// Estado del paso «Estilo» mientras no hay un archivo revisado.
+const SIN_ESTILO = Object.freeze({ puedeConservar: false, vigenteCat: false, pesos: null, accion: 'cambiar', estilo: null, enviaEstilo: true, columnaClasif: null, columnaUsada: '', cobertura: null, falta: 'Subir un GeoPackage que pase la revisión' });
 const IDENT_PREFERIDAS = ['id_origen', 'id', 'ID', 'Id', 'cve', 'clave', 'folio', 'fid'];
 const BASE_PUBLICA = import.meta.env?.BASE_URL ?? '/';
 const PLANTILLAS = [['Puntos', 'plantilla_puntos.gpkg'], ['Líneas', 'plantilla_lineas.gpkg'], ['Polígonos', 'plantilla_poligonos.gpkg']];
@@ -71,7 +77,7 @@ const NotaObligatorio = () => <p className="cc-obl"><b className="cc-req" aria-h
 
 export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, catalogo, visible = true, onClose, onMinimizar, onGuardada, onVistaPrevia, onResumen, onReferencia, onCentrar }) {
   const actualizar = modo === 'actualizar';
-  const total = actualizar ? 3 : 4;
+  const total = actualizar ? 4 : 5;
   const [paso, setPaso] = useState(actualizar && capaInicial ? 2 : 1);
   const [idBase, setIdBase] = useState(capaInicial?.id ?? '');
   const [destino, setDestino] = useState({ cat: '', grupo: '', indicador: '' });
@@ -79,6 +85,8 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
   const [revision, setRevision] = useState(null);
   const [revisando, setRevisando] = useState(false);
   const [colId, setColId] = useState('');
+  // Lo que la persona eligió en el paso «Estilo» (derivarEstilo lo convierte en el estilo real).
+  const [selEstilo, setSelEstilo] = useState({ accion: 'conservar', tipo: 'color', color: PALETA[0], columna: '' });
   const [ficha, setFicha] = useState({ titulo: '', custodio: '', fuente: '', periodicidad: '', corte: '', proposito: '', pasos: [], notaLinaje: '', motivo: '', justificacion: '' });
   const [estado, setEstado] = useState({ ocupado: false, error: '', hecho: '', aviso: '', n: null });
   // Id que el servidor asignó a la capa nueva. Si algo falla DESPUÉS de crearla (carga del archivo, envío), el siguiente intento
@@ -133,17 +141,6 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       hayContenido: !estado.hecho && !!(archivo || ficha.titulo || ficha.proposito || ficha.notaLinaje || destino.cat || (actualizar && idBase && !capaInicial)),
     });
   }, [modo, paso, total, estado.hecho, actualizar, base, ficha.titulo, ficha.proposito, ficha.notaLinaje, archivo, destino.cat, idBase, capaInicial]);
-  // Vista previa automática: en cuanto el archivo pasa la revisión se dibuja en el mapa (solo se centra al cargar un archivo nuevo).
-  useEffect(() => {
-    if (!revision?.valido) { if (ultimaRevision.current) { ultimaRevision.current = null; vistaRef.current?.(null); } return; }
-    const centrar = ultimaRevision.current !== revision;
-    ultimaRevision.current = revision;
-    vistaRef.current?.({
-      capa: { id: '__previa__', titulo: (actualizar ? base?.titulo : ficha.titulo.trim()) || archivo?.name || 'Vista previa', categoria: destino.cat || base?.categoria || 'diagnostico',
-        tipo_geometria: revision.tipo, geom: GEOM_LEAFLET[revision.tipo] ?? 'polygon', estatus: 'borrador' },
-      geojson: revision.geojson, parcial: revision.vistaParcial, n: revision.n, centrar,
-    });
-  }, [revision, ficha.titulo, destino.cat, actualizar, base, archivo]);
   useEffect(() => () => vistaRef.current?.(null), []);
   // Al actualizar, la versión vigente se enciende como referencia para compararla con el archivo nuevo.
   useEffect(() => { if (actualizar && base?.id) referenciaRef.current?.(base.id); }, [actualizar, base?.id]);
@@ -151,12 +148,34 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
   // ---- Archivo ----
   const ident = revision?.identificadores?.[colId] ?? null;
   const archivoOk = !!(revision?.valido && colId && (colId === IDENT_AUTO || ident?.bien));
+  // ---- Estilo ----
+  const geomArchivo = revision?.tipo ?? base?.tipo_geometria ?? null;
+  const estiloBase = actualizar ? base?.estiloBase ?? null : null;
+  const d = useMemo(() => (revision?.valido && geomArchivo
+    ? derivarEstilo({ actualizar, estiloBase, geom: geomArchivo, categorias: revision.categorias, sel: selEstilo })
+    : SIN_ESTILO), [actualizar, estiloBase, geomArchivo, revision, selEstilo]);
+  // Vista previa: el archivo se dibuja con el estilo elegido. Por categorías, cada elemento lleva `clasif` = valor de la columna (los de la vista).
+  const colorVista = d.estilo && esPorCategorias(d.estilo) ? (revision?.categorias?.[d.columnaUsada]?.elegible ? d.columnaUsada : null) : null;
+  const estiloVista = d.estilo && (!esPorCategorias(d.estilo) || colorVista) ? d.estilo : null;
+  const geojsonVista = useMemo(() => (revision?.geojson && colorVista ? conClasif(revision.geojson, revision.valoresVista?.[colorVista]) : revision?.geojson ?? null), [revision, colorVista]);
+  // Vista previa automática: en cuanto el archivo pasa la revisión se dibuja en el mapa con el estilo elegido (solo se centra al cargar un archivo nuevo).
+  useEffect(() => {
+    if (!revision?.valido) { if (ultimaRevision.current) { ultimaRevision.current = null; vistaRef.current?.(null); } return; }
+    const centrar = ultimaRevision.current !== revision;
+    ultimaRevision.current = revision;
+    vistaRef.current?.({
+      capa: { id: '__previa__', titulo: (actualizar ? base?.titulo : ficha.titulo.trim()) || archivo?.name || 'Vista previa', categoria: destino.cat || base?.categoria || 'diagnostico',
+        tipo_geometria: revision.tipo, geom: GEOM_LEAFLET[revision.tipo] ?? 'polygon', estatus: 'borrador' },
+      geojson: geojsonVista, estilo: estiloVista, parcial: revision.vistaParcial, n: revision.n, centrar,
+    });
+  }, [revision, ficha.titulo, destino.cat, actualizar, base, archivo, geojsonVista, estiloVista]);
   const previo = actualizar ? Number(base?.n_elementos ?? 0) : 0;
   const variacion = actualizar && previo > 0 && revision?.n ? Math.abs(revision.n - previo) / previo : 0;
   const fijar = (k) => (e) => setFicha((f) => ({ ...f, [k]: e.target.value }));
 
   const leer = async (f) => {
     setRevision(null); setArchivo(null); setColId('');
+    setSelEstilo((e) => ({ ...e, columna: '' }));
     if (!f) return;
     setArchivo(f); setRevisando(true);
     const r = await revisarGeoPackage(f, actualizar ? base?.tipo_geometria : null);
@@ -172,12 +191,14 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
     if (enRevision) faltan.push('Esa capa está en revisión: espera el dictamen de la administración');
     if (propuestaPendiente) faltan.push('Esa capa ya tiene una actualización esperando dictamen');
     if (!archivoOk) faltan.push('Subir un GeoPackage que pase la revisión');
+    else if (d.falta) faltan.push(`Estilo: ${d.falta}`);
     if (!ficha.motivo) faltan.push('Elegir el motivo de la actualización');
     if (!ficha.corte) faltan.push('Indicar la nueva fecha de corte');
     if (ficha.justificacion.trim().length < 30) faltan.push(`Justificar la actualización (${ficha.justificacion.trim().length}/30 caracteres)`);
   } else {
     if (!destino.cat || !grupoDestino || (destino.cat === 'estrategia' && !indicador)) faltan.push('Elegir a dónde pertenece la capa');
     if (!archivoOk) faltan.push('Subir un GeoPackage que pase la revisión');
+    else if (d.falta) faltan.push(`Estilo: ${d.falta}`);
     if (ficha.titulo.trim().length < 5 || tituloRepetido) faltan.push('Un título de al menos 5 caracteres que no repita el de otra capa');
     if (!ficha.custodio || !ficha.fuente || !ficha.periodicidad || !ficha.corte) faltan.push('Completar custodio, fuente, periodicidad y fecha de corte');
     if (ficha.proposito.trim().length < 20) faltan.push(`Propósito de al menos 20 caracteres (${ficha.proposito.trim().length}/20)`);
@@ -187,10 +208,11 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
 
   // Candado de «Siguiente» por paso (se abre por completo en modo revisión de diseño).
   const pasoCompleto = (p) => {
-    if (actualizar) return p === 1 ? !!base && !enRevision && !propuestaPendiente : p === 2 ? archivoOk : true;
+    if (actualizar) return p === 1 ? !!base && !enRevision && !propuestaPendiente : p === 2 ? archivoOk : p === 3 ? !d.falta : true;
     if (p === 1) return !!destino.cat && !!grupoDestino && (destino.cat !== 'estrategia' || !!indicador);
     if (p === 2) return archivoOk;
-    if (p === 3) return ficha.titulo.trim().length >= 5 && !tituloRepetido && !!ficha.custodio && !!ficha.fuente && !!ficha.periodicidad && !!ficha.corte && ficha.proposito.trim().length >= 20 && ficha.pasos.length > 0 && ficha.notaLinaje.trim().length >= 15;
+    if (p === 3) return !d.falta;
+    if (p === 4) return ficha.titulo.trim().length >= 5 && !tituloRepetido && !!ficha.custodio && !!ficha.fuente && !!ficha.periodicidad && !!ficha.corte && ficha.proposito.trim().length >= 20 && ficha.pasos.length > 0 && ficha.notaLinaje.trim().length >= 15;
     return true;
   };
   const puedeSeguir = MODO_REVISION_DISENO || pasoCompleto(paso);
@@ -202,7 +224,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       // Sube el archivo a servicio-procesos. Si falla, la ficha ya quedó guardada: se dice con claridad y se puede reintentar aquí mismo o desde «Sin enviar».
       const cargarGeometrias = async (idCapa) => {
         try {
-          const r = await subirGeometrias(idCapa, archivo, { columna: colId });
+          const r = await subirGeometrias(idCapa, archivo, { columna: colId, columnaClasif: d.columnaClasif });
           return r.n_elementos;
         } catch (e) {
           onGuardada?.(idCapa);
@@ -211,10 +233,11 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       };
       if (actualizar && vigente) {
         // 1) el archivo se guarda en el servicio (se revisa completo, la base no se toca); 2) se propone con el conteo real que devolvió.
-        const guardado = await guardarArchivoActualizacion(base.id, archivo, { columna: colId });
+        const guardado = await guardarArchivoActualizacion(base.id, archivo, { columna: colId, columnaClasif: d.columnaClasif, estilo: d.enviaEstilo ? d.estilo : null });
         await proponerActualizacionCapa(base.id, {
           archivo: archivo.name, n_elementos: guardado.n_elementos, fecha_corte: ficha.corte, motivo: ficha.motivo, justificacion: ficha.justificacion.trim(),
           columna_id_origen: colId, variacion_elementos: Number(variacion.toFixed(3)), indicadores_agregar: extra, campos: revision.campos,
+          ...(d.enviaEstilo ? { simbologia: d.estilo } : {}),
         });
         setEstado({ ocupado: false, error: '', aviso: '', n: null, hecho: `Tu propuesta de actualización de ${base.id} quedó enviada. La capa sigue vigente hasta que la administración la apruebe o la rechace.` });
         onGuardada?.(base.id);
@@ -222,7 +245,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
       }
       if (actualizar) {
         await guardarCapa({
-          id: base.id, n_elementos: revision.n, archivo: archivo.name,
+          id: base.id, n_elementos: revision.n, archivo: archivo.name, ...(d.enviaEstilo ? { simbologia: d.estilo } : {}),
           metadatos_extra: { fecha_corte: ficha.corte, motivo_actualizacion: ficha.motivo, justificacion_actualizacion: ficha.justificacion.trim(), columna_id_origen: colId, campos: revision.campos, variacion_elementos: Number(variacion.toFixed(3)) },
         });
         cargados = await cargarGeometrias(base.id);
@@ -233,7 +256,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
         const fila = await guardarCapa({
           ...(creada ? { id: creada } : { prefijo_id: prefijoNuevo }), titulo: ficha.titulo.trim(), proposito: ficha.proposito.trim(), tipo_geometria: revision.tipo, srid_origen: 4326,
           responsable: ficha.custodio, id_instrumento: instrumento?.id ?? null, nomenclatura, grupos: grupoDestino || null,
-          n_elementos: revision.n, archivo: archivo.name,
+          n_elementos: revision.n, archivo: archivo.name, simbologia: d.estilo,
           metadatos_extra: {
             custodio: ficha.custodio, fuente_origen: ficha.fuente, linaje, sistema_coordenadas: 'EPSG:4326 — WGS 84',
             periodicidad: ficha.periodicidad, fecha_corte: ficha.corte, categoria: destino.cat, columna_id_origen: colId, campos: revision.campos,
@@ -254,7 +277,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
     }
   };
 
-  const nombres = actualizar ? ['Capa', 'Archivo', 'Justificación'] : ['Destino', 'Archivo', 'Ficha', 'Enviar'];
+  const nombres = actualizar ? ['Capa', 'Archivo', 'Estilo', 'Justificación'] : ['Destino', 'Archivo', 'Estilo', 'Ficha', 'Enviar'];
   const ultimo = paso === total;
 
   const selectorDestino = () => (
@@ -347,7 +370,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                       {selectorDestino()}
                       {grupoDestino && (
                         <label className="cc-campo"><span className="cc-et">Capa que se actualiza<Req /></span>
-                          <select className="form-input" value={idBase} onChange={(e) => { setIdBase(e.target.value); setRevision(null); setArchivo(null); setExtra([]); }}>
+                          <select className="form-input" value={idBase} onChange={(e) => { setIdBase(e.target.value); setRevision(null); setArchivo(null); setExtra([]); setSelEstilo((x) => ({ ...x, accion: 'conservar', columna: '' })); }}>
                             <option value="">{(destino.cat === 'estrategia' ? capasDelIndicador : capasDelGrupo).length ? 'Elige una capa…' : 'Aún no hay capas aquí'}</option>
                             {(destino.cat === 'estrategia' ? capasDelIndicador : capasDelGrupo).sort((a, b) => a.id.localeCompare(b.id, 'es', { numeric: true })).map((c) => <option key={c.id} value={c.id}>{c.id} · {c.titulo} ({ESTATUS_CAPA[c.estatus] ?? c.estatus})</option>)}
                           </select>
@@ -355,7 +378,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                       )}
                     </>
                   ) : (
-                    <p className="cc-intro">Vas a actualizar esta capa. <button type="button" className="cc-enlace" onClick={() => { setIdBase(''); setRevision(null); setArchivo(null); }}>Elegir otra</button></p>
+                    <p className="cc-intro">Vas a actualizar esta capa. <button type="button" className="cc-enlace" onClick={() => { setIdBase(''); setRevision(null); setArchivo(null); setSelEstilo((x) => ({ ...x, accion: 'conservar', columna: '' })); }}>Elegir otra</button></p>
                   )}
                   {base && (
                     <dl className="cc-ficha-fija">
@@ -433,8 +456,13 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                 </>
               )}
 
-              {/* ================= Nueva · 3 Ficha ================= */}
-              {!actualizar && paso === 3 && (
+              {/* ================= Estilo (nueva 3, actualizar 3) ================= */}
+              {paso === 3 && (
+                <PasoEstilo actualizar={actualizar} vigente={vigente} sel={selEstilo} setSel={setSelEstilo} d={d} categorias={revision?.categorias} estiloBase={estiloBase} revision={revision} />
+              )}
+
+              {/* ================= Nueva · 4 Ficha ================= */}
+              {!actualizar && paso === 4 && (
                 <>
                   <NotaObligatorio />
                   <dl className="cc-ficha-fija">
@@ -486,12 +514,13 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                 </>
               )}
 
-              {/* ================= Actualizar · 3 Justificación ================= */}
-              {actualizar && paso === 3 && (
+              {/* ================= Actualizar · 4 Justificación ================= */}
+              {actualizar && paso === 4 && (
                 <>
                   <NotaObligatorio />
                   <dl className="cc-ficha-fija">
                     <dt>Capa</dt><dd>{base ? `${base.id} · ${base.titulo}` : '—'}</dd>
+                    <dt>Estilo</dt><dd>{describirEstilo(d)}</dd>
                     <dt>Elementos</dt><dd>{revision?.n != null && base ? `${previo || '—'} antes → ${revision.n} ahora${previo ? ` (${revision.n - previo >= 0 ? '+' : ''}${revision.n - previo}, ${(variacion * 100).toFixed(0)} %)` : ''}` : '—'}</dd>
                   </dl>
                   {variacion >= UMBRAL_VARIACION && <div className="cc-aviso cc-aviso--info"><Info size={16} aria-hidden="true" /><span>La capa cambia {(variacion * 100).toFixed(0)} %: la administración revisará con especial cuidado tu justificación.</span></div>}
@@ -520,14 +549,15 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                 </>
               )}
 
-              {/* ================= Nueva · 4 Enviar ================= */}
-              {!actualizar && paso === 4 && (
+              {/* ================= Nueva · 5 Enviar ================= */}
+              {!actualizar && paso === 5 && (
                 <>
                   <dl className="cc-ficha-fija">
                     <dt>Identificador</dt><dd>{idNuevo || '—'}</dd>
                     <dt>Título</dt><dd>{ficha.titulo || '—'}</dd>
                     <dt>Pertenece a</dt><dd>{DESTINOS.find((d) => d.id === destino.cat)?.titulo ?? '—'} · {grupoDestino || '—'}</dd>
                     <dt>Geometría · elementos</dt><dd>{revision?.tipo ? `${revision.tipo} · ${revision.n}` : '—'}</dd>
+                    <dt>Estilo</dt><dd>{describirEstilo(d)}</dd>
                     <dt>Custodio · fuente</dt><dd>{ficha.custodio || '—'} · {ficha.fuente || '—'}</dd>
                     <dt>Fecha de corte</dt><dd>{ficha.corte || '—'}</dd>
                     <dt>Restricción de uso</dt><dd>La define la administración al revisar</dd>
