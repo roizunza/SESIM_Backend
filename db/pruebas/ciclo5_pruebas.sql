@@ -67,9 +67,24 @@ declare
   ca uuid := '00000000-0000-0000-0000-00000000c0a1'; cb uuid := '00000000-0000-0000-0000-00000000c0b2';
   ad uuid := '00000000-0000-0000-0000-0000000000ad'; ti uuid := '00000000-0000-0000-0000-0000000000a7';
   au uuid := '00000000-0000-0000-0000-0000000000a0';
-  capa_x text := 'DTp01';          -- capa vigente_admin con metadato completo (carga oficial)
+  capa_x text := 'TC5-01';         -- capa propia de la prueba (vigente_admin con metadato completo); se crea abajo y se deshace con el ROLLBACK
+  capa_b text := 'TC5-02';         -- capa propia en borrador sin metadato (para E22)
   n bigint; r text; t timestamptz; 
 begin
+
+  ---------------------------------------------------------------- PREPARACION: capas propias de la prueba
+  -- Las capas de la carga cambian de estatus con el uso real (DTp01 ya es publica, hoy no hay borradores), asi que esta
+  -- suite crea las suyas. Se insertan SIN disparadores de auditoria (session_replication_role = replica) para que no
+  -- dejen eventos en la bitacora y los conteos de abajo sean solo los de la prueba; requiere el dueno (igual que reset role).
+  set local session_replication_role = replica;
+  insert into core.capa (id, titulo, tipo_geometria, estatus, metadatos_extra) values
+    (capa_x, 'Prueba ciclo 5: capa interna validada', 'Punto', 'vigente_admin',
+     '{"custodio":"Prueba ciclo 5","fuente_origen":"Fuente de prueba ciclo 5","linaje":"Capa creada por la prueba","sistema_coordenadas":"EPSG:4326","restriccion_uso":"interna"}'),
+    (capa_b, 'Prueba ciclo 5: capa en borrador sin metadato', 'Punto', 'borrador', '{}');
+  set local session_replication_role = origin;
+  if exists (select 1 from core.bitacora_cambio where tabla_afectada = 'capa' and id_registro in (capa_x, capa_b)) then
+    raise exception 'La preparacion del ciclo 5 dejo eventos en la bitacora: los conteos de los casos no serian confiables';
+  end if;
 
   ---------------------------------------------------------------- AUDITORIA GENERICA
   perform pg_temp.reg('E01 Las 8 tablas de control tienen su disparador de auditoria',
@@ -147,21 +162,21 @@ begin
   ---------------------------------------------------------------- QUIEN VE QUE (RLS)
   perform pg_temp.yo(ca);
   perform pg_temp.reg('E12 Capturista A ve los 5 eventos de la capa que toco, con el rechazo y su motivo',
-    pg_temp.cuenta($q$select 1 from api.bitacora_operativa where recurso_id='DTp01' and creado_en = now()$q$) = 5
-    and (select comentario_admin from api.bitacora_operativa where recurso_id='DTp01' and operacion='rechazo' and creado_en = now()) like 'Falta la columna%'
-    and pg_temp.cuenta($q$select 1 from api.bitacora_operativa where recurso_id <> 'DTp01' and actor_id_usuario <> '00000000-0000-0000-0000-00000000c0a1'$q$) = 0, '');
+    pg_temp.cuenta(format($q$select 1 from api.bitacora_operativa where recurso_id=%L and creado_en = now()$q$, capa_x)) = 5
+    and (select comentario_admin from api.bitacora_operativa where recurso_id=capa_x and operacion='rechazo' and creado_en = now()) like 'Falta la columna%'
+    and pg_temp.cuenta(format($q$select 1 from api.bitacora_operativa where recurso_id <> %L and actor_id_usuario <> '00000000-0000-0000-0000-00000000c0a1'$q$, capa_x)) = 0, '');
   perform pg_temp.yo(ca);
   perform pg_temp.reg('E13 Capturista A ve los dictamenes (rechazar y validar) sobre lo suyo',
-    pg_temp.cuenta($q$select 1 from api.dictamen where objeto_id='DTp01' and fecha = now()$q$) = 2, '');
+    pg_temp.cuenta(format($q$select 1 from api.dictamen where objeto_id=%L and fecha = now()$q$, capa_x)) = 2, '');
   perform pg_temp.yo(cb);
   perform pg_temp.reg('E14 Capturista B (no toco la capa) no ve eventos ni dictamenes de otras personas',
     pg_temp.cuenta($q$select 1 from api.bitacora_operativa$q$) = 0 and pg_temp.cuenta($q$select 1 from api.dictamen$q$) = 0, '');
   perform pg_temp.yo(au);
   perform pg_temp.reg('E15 Auditor ve todo (5 eventos de la capa)',
-    pg_temp.cuenta($q$select 1 from api.bitacora_operativa where recurso_id='DTp01' and creado_en = now()$q$) = 5, '');
+    pg_temp.cuenta(format($q$select 1 from api.bitacora_operativa where recurso_id=%L and creado_en = now()$q$, capa_x)) = 5, '');
   perform pg_temp.yo(ti);
   perform pg_temp.reg('E16 Titular ve todo (5 eventos de la capa)',
-    pg_temp.cuenta($q$select 1 from api.bitacora_operativa where recurso_id='DTp01' and creado_en = now()$q$) = 5, '');
+    pg_temp.cuenta(format($q$select 1 from api.bitacora_operativa where recurso_id=%L and creado_en = now()$q$, capa_x)) = 5, '');
   perform pg_temp.anonimo();
   perform pg_temp.reg('E17 El ciudadano (anon) no ve la bitacora: la vista le niega el acceso',
     pg_temp.cuenta($q$select 1 from api.bitacora_operativa$q$) = -1 and pg_temp.cuenta($q$select 1 from api.bitacora_cambio$q$) = -1, '');
@@ -191,7 +206,7 @@ begin
   -- D-17: una capa sin metadato completo no pasa a vigente_admin, y el intento no deja evento
   perform pg_temp.actua(ad);
   select count(*) into n from core.bitacora_cambio;
-  r := pg_temp.intenta($q$update core.capa set estatus='vigente_admin' where id = (select id from core.capa where estatus='borrador' limit 1)$q$);
+  r := pg_temp.intenta(format($q$update core.capa set estatus='vigente_admin' where id = %L and estatus='borrador'$q$, capa_b));
   perform pg_temp.reg('E22 La compuerta D-17 sigue rechazando (23514) y el intento fallido no deja evento',
     r like '23514%' and (select count(*) from core.bitacora_cambio) = n, r);
 
