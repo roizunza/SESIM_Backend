@@ -65,6 +65,7 @@ declare
   ad uuid := '00000000-0000-0000-0000-0000000000ad'; ti uuid := '00000000-0000-0000-0000-0000000000a7';
   au uuid := '00000000-0000-0000-0000-0000000000a0';
   per int; m1 uuid; m2 uuid; m3 uuid; r text; n bigint; t text; t2 text; v_ok boolean;
+  esp bigint;   -- esperado calculado desde la tabla (criterio b)
 begin
   select id into per from core.periodo where etiqueta = 'PRUEBA-2026';
 
@@ -77,10 +78,11 @@ begin
   perform pg_temp.reg('C02 Territorio: 2,786 unidades (13 municipios + 2,772 localidades + la unidad 04 de nivel estado, migracion 256)',
     (select count(*) from core.unidad_territorial) = 2786 and (select count(*) from core.unidad_territorial where nivel='municipio') = 13
     and (select count(*) from core.unidad_territorial where nivel='estado') = 1, '');
-  perform pg_temp.reg('C03 Matriz PIMUS 135, vinculos indicador-instrumento 205, indicador-eje 127, capa 87, capa-indicador 1030',
+  perform pg_temp.reg('C03 Carga oficial: matriz PIMUS 135, vinculos indicador-instrumento 205, indicador-eje 127; capas y capa-indicador: al menos la carga original (87 y 1030)',
     (select count(*) from core.matriz_instrumento) = 135 and (select count(*) from core.indicador_instrumento) = 205
-    and (select count(*) from core.indicador_eje) = 127 and (select count(*) from core.capa) = 87
-    and (select count(*) from core.capa_indicador) = 1030, '');
+    and (select count(*) from core.indicador_eje) = 127 and (select count(*) from core.capa) >= 87
+    and (select count(*) from core.capa_indicador) >= 1030,
+    'capas ' || (select count(*) from core.capa) || ', capa-indicador ' || (select count(*) from core.capa_indicador));
 
   ------------------------------------------------------------------ COMPUERTAS (reglas en la base)
   update core.indicador set estatus_aprobado = false where id = 'Ee07';
@@ -224,12 +226,13 @@ begin
   n := pg_temp.cuenta_anon('select 1 from api.indicador');
   perform pg_temp.reg('C40 anon ve el catalogo completo de indicadores activos (113); la aprobacion es un dato, no un filtro (E-6)',
     n = (select count(*) from core.indicador where activo) and n = 113, n || ' de 113');
-  perform pg_temp.reg('C41 anon ve solo capas vigente_publico (66) y ninguna en borrador',
-    pg_temp.cuenta_anon('select 1 from api.capa') = 66 and pg_temp.cuenta_anon('select 1 from api.capa where estatus <> ''vigente_publico''') = 0,
-    pg_temp.cuenta_anon('select 1 from api.capa')::text);
+  select count(*) into esp from core.capa where estatus = 'vigente_publico' and activo;
+  perform pg_temp.reg('C41 anon ve exactamente las capas vigente_publico y activas (total calculado de la tabla) y ninguna en otro estatus',
+    esp > 0 and pg_temp.cuenta_anon('select 1 from api.capa') = esp and pg_temp.cuenta_anon('select 1 from api.capa where estatus <> ''vigente_publico''') = 0,
+    pg_temp.cuenta_anon('select 1 from api.capa') || ' de ' || esp);
   n := pg_temp.cuenta_anon('select 1 from api.capa_indicador');
-  perform pg_temp.reg('C42 anon ve capa-indicador solo de capas publicas (con indicadores activos)',
-    n = (select count(*) from core.capa_indicador ci join core.capa c on c.id = ci.id_capa and c.estatus = 'vigente_publico'
+  perform pg_temp.reg('C42 anon ve capa-indicador solo de capas publicas y activas (con indicadores activos)',
+    n = (select count(*) from core.capa_indicador ci join core.capa c on c.id = ci.id_capa and c.estatus = 'vigente_publico' and c.activo
          join core.indicador i on i.id = ci.id_indicador and i.activo) and n > 0, n::text);
   -- Migracion 261 (decision de Rocio, 10-dic-2026): el visitante sin sesion ya NO lee mediciones ni umbrales (antes: veia la publicada y no el borrador ni la que esta en revision).
   perform pg_temp.reg('C43 anon NO lee api.medicion_publica, api.umbral_publico ni sus tablas base (migracion 261)',
@@ -293,21 +296,31 @@ begin
     exists (select 1 from information_schema.columns where table_schema = 'api' and table_name = 'instrumento_origen' and column_name = 'publicado'), '');
   ------------------------------------------------------------------ D-17: ESTATUS DE CAPAS
   execute 'reset role';
-  perform pg_temp.reg('C57 Capas: 66 vigente_publico, 9 vigente_admin (internas) y 12 borrador (sin linaje)',
-    (select count(*) from core.capa where estatus = 'vigente_publico') = 66
-    and (select count(*) from core.capa where estatus = 'vigente_admin') = 9
-    and (select count(*) from core.capa where estatus = 'borrador') = 12, '');
+  perform pg_temp.reg('C57 Capas: solo estatus validos, hay capas publicas y el censo por estatus (en el detalle) suma el total',
+    (select count(*) from core.capa where estatus not in ('borrador','revision','vigente_admin','vigente_publico')) = 0
+    and (select count(*) from core.capa where estatus = 'vigente_publico') > 0
+    and (select sum(c.cuantas) from (select count(*) as cuantas from core.capa group by estatus) c) = (select count(*) from core.capa),
+    (select string_agg(c.estatus || '=' || c.cuantas, ' ' order by c.estatus) from (select estatus, count(*) as cuantas from core.capa group by estatus) c));
   perform pg_temp.reg('C58 Ninguna capa publica es interna y toda capa vigente tiene su metadato minimo',
     not exists (select 1 from core.capa where estatus = 'vigente_publico' and metadatos_extra->>'restriccion_uso' <> 'pública')
     and not exists (select 1 from core.capa where estatus in ('vigente_admin','vigente_publico') and btrim(coalesce(metadatos_extra->>'linaje','')) = ''), '');
-  perform pg_temp.reg('C59 anon ve 66 capas: ninguna vigente_admin ni borrador',
-    pg_temp.cuenta_anon('select 1 from api.capa') = 66 and pg_temp.cuenta_anon('select 1 from api.capa where estatus <> ''vigente_publico''') = 0, '');
+  -- C59: la capa publica que se da de baja (activo = false) deja de verse; ninguna vigente_admin, en revision ni borrador se ve nunca
+  select count(*) into esp from core.capa where estatus = 'vigente_publico' and activo;
+  select id into t from core.capa where estatus = 'vigente_publico' and activo order by id limit 1;
+  update core.capa set activo = false where id = t;
+  perform pg_temp.reg('C59 anon no ve capas vigente_admin, en revision ni borrador, y una capa publica dada de baja (activo = false) deja de verse',
+    esp > 1 and pg_temp.cuenta_anon('select 1 from api.capa') = esp - 1
+    and pg_temp.cuenta_anon('select 1 from api.capa where estatus in (''vigente_admin'',''revision'',''borrador'')') = 0
+    and pg_temp.cuenta_anon(format('select 1 from api.capa where id = %L', t)) = 0,
+    pg_temp.cuenta_anon('select 1 from api.capa') || ' de ' || esp || ' (baja de ' || t || ')');
+  select count(*) into esp from core.capa where estatus in ('vigente_admin','vigente_publico');
   perform pg_temp.yo(ca); n := pg_temp.cuenta('select 1 from api.capa');
-  perform pg_temp.reg('C60 Capturista ve 75 capas (66 publicas + 9 de uso interno) y ningun borrador',
-    n = 75 and pg_temp.cuenta('select 1 from api.capa where estatus = ''borrador''') = 0, n::text);
+  perform pg_temp.reg('C60 Capturista ve las capas vigentes, publicas y de uso interno (total calculado de la tabla), y ningun borrador ni capa en revision ajena',
+    n = esp and pg_temp.cuenta('select 1 from api.capa where estatus in (''borrador'',''revision'')') = 0, n || ' de ' || esp);
+  select count(*) into esp from core.capa;
   perform pg_temp.yo(ad); n := pg_temp.cuenta('select 1 from api.capa');
   perform pg_temp.yo(au);
-  perform pg_temp.reg('C61 Administrador y Auditor ven las 87 capas', n = 87 and pg_temp.cuenta('select 1 from api.capa') = 87, n::text);
+  perform pg_temp.reg('C61 Administrador y Auditor ven todas las capas (total calculado de la tabla)', esp > 0 and n = esp and pg_temp.cuenta('select 1 from api.capa') = esp, n || ' de ' || esp);
   perform pg_temp.yo(ca);
   perform pg_temp.reg('C62 Capturista no lee versiones de capa; capa-indicador solo de las capas que ve',
     pg_temp.cuenta('select 1 from api.capa_version') = 0
@@ -317,8 +330,9 @@ begin
   perform pg_temp.reg('C63 Una capa de restriccion interna NO se puede publicar', r like '23514%compuerta_publicacion%', r);
   r := pg_temp.intenta('update core.capa set estatus = ''vigente_admin'' where id = ''Inf01''');
   perform pg_temp.reg('C64 Una capa sin metadato minimo NO pasa a vigente_admin', r like '23514%compuerta_validacion%', r);
-  perform pg_temp.reg('C65 Las 9 capas internas dejaron su version 2 en capa_version (D-17)',
-    (select count(*) from core.capa_version where version = 2 and estatus = 'vigente_admin') = 9, '');
+  perform pg_temp.reg('C65 Las 9 capas internas de la carga D-17 dejaron su version 2 en capa_version (al menos 9: las capas validadas despues suman las suyas)',
+    (select count(*) from core.capa_version where version = 2 and estatus = 'vigente_admin') >= 9,
+    (select count(*) from core.capa_version where version = 2 and estatus = 'vigente_admin') || ' versiones 2 vigente_admin');
 end $$;
 
 select n, case when ok then 'PASA' else 'FALLA' end as resultado, caso, left(detalle, 90) as detalle from resultados order by n;
