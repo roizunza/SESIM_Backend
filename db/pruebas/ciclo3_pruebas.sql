@@ -65,7 +65,7 @@ declare
   ad uuid := '00000000-0000-0000-0000-0000000000ad'; ti uuid := '00000000-0000-0000-0000-0000000000a7';
   au uuid := '00000000-0000-0000-0000-0000000000a0';
   per int; m1 uuid; m2 uuid; m3 uuid; r text; n bigint; t text; t2 text; v_ok boolean;
-  esp bigint;   -- esperado calculado desde la tabla (criterio b)
+  esp bigint; x1 bigint; x2 bigint;   -- esperado calculado desde la tabla (criterio b) y conteos auxiliares
 begin
   select id into per from core.periodo where etiqueta = 'PRUEBA-2026';
 
@@ -85,7 +85,7 @@ begin
     'capas ' || (select count(*) from core.capa) || ', capa-indicador ' || (select count(*) from core.capa_indicador));
 
   ------------------------------------------------------------------ COMPUERTAS (reglas en la base)
-  update core.indicador set estatus_aprobado = false where id = 'Ee07';
+  update core.indicador set estatus_aprobado = false, tendencia = null, valor_meta = null where id = 'Ee07';   -- sin tendencia ni meta, sea cual sea el dato vivo
   r := pg_temp.intenta($q$update core.indicador set estatus_aprobado = true where id = 'Ee07'$q$);
   perform pg_temp.reg('C04 Compuerta: un indicador sin tendencia ni meta con cifra NO se puede aprobar',
     r like '23514%' and r like '%compuerta%', r);
@@ -139,10 +139,17 @@ begin
   perform pg_temp.reg('C16 Capturista A ve sus mediciones + lo publico (2: su borrador y la publica de B)', n = 2, n::text);
   perform pg_temp.yo(cb); n := pg_temp.cuenta('select 1 from api.medicion_indicador');
   perform pg_temp.reg('C17 Capturista B ve las suyas (2: revision y publica); NO el borrador de A', n = 2, n::text);
+  -- C18/C19: el esperado sale de la tabla (hay mediciones reales ademas de las de esta prueba); ademas se comprueban las tres propias
+  select count(*) into esp from core.medicion_indicador where estado <> 'borrador';
   perform pg_temp.yo(ad); n := pg_temp.cuenta('select 1 from api.medicion_indicador');
-  perform pg_temp.reg('C18 Administrador ve todo menos borradores ajenos (2)', n = 2, n::text);
+  perform pg_temp.yo(ad); x1 := pg_temp.cuenta(format('select 1 from api.medicion_indicador where id in (%L, %L)', m2, m3));
+  perform pg_temp.yo(ad); x2 := pg_temp.cuenta(format('select 1 from api.medicion_indicador where id = %L', m1));
+  perform pg_temp.reg('C18 Administrador ve todo menos los borradores (total calculado de la tabla; ve la revision y la publica de la prueba, no el borrador de A)',
+    n = esp and x1 = 2 and x2 = 0, n || ' de ' || esp);
+  select count(*) into esp from core.medicion_indicador;
   perform pg_temp.yo(au); n := pg_temp.cuenta('select 1 from api.medicion_indicador');
-  perform pg_temp.reg('C19 Auditor ve todo (3)', n = 3, n::text);
+  perform pg_temp.yo(au); x1 := pg_temp.cuenta(format('select 1 from api.medicion_indicador where id in (%L, %L, %L)', m1, m2, m3));
+  perform pg_temp.reg('C19 Auditor ve todo (total calculado de la tabla; ve las tres de la prueba)', n = esp and x1 = 3, n || ' de ' || esp);
   perform pg_temp.yo(ca); n := pg_temp.cuenta(format('select 1 from api.evidencia_medicion where id_medicion = %L', m2));
   perform pg_temp.reg('C20 Capturista A NO ve la evidencia de una medicion ajena en revision', n = 0, n::text);
   perform pg_temp.yo(ca); n := pg_temp.cuenta(format('select 1 from api.evidencia_medicion where id_medicion = %L', m3));
@@ -326,9 +333,15 @@ begin
     pg_temp.cuenta('select 1 from api.capa_version') = 0
     and pg_temp.cuenta('select 1 from api.capa_indicador') = (select count(*) from core.capa_indicador ci join core.capa c on c.id = ci.id_capa and c.estatus <> 'borrador'), '');
   execute 'reset role';
-  r := pg_temp.intenta('update core.capa set estatus = ''vigente_publico'' where id = ''DIt01''');
+  -- C63/C64 usan capas propias (se crean aqui y se deshacen con el ROLLBACK): las de la carga cambian de estatus con el uso real
+  insert into core.capa (id, titulo, tipo_geometria, estatus, metadatos_extra)
+    values ('TC3-63', 'Prueba C63: capa interna', 'Punto', 'vigente_admin',
+            '{"custodio":"Prueba","fuente_origen":"Prueba","linaje":"Prueba","sistema_coordenadas":"EPSG:4326","restriccion_uso":"interna"}');
+  insert into core.capa (id, titulo, tipo_geometria, estatus, metadatos_extra)
+    values ('TC3-64', 'Prueba C64: capa sin metadato minimo', 'Punto', 'borrador', '{}');
+  r := pg_temp.intenta('update core.capa set estatus = ''vigente_publico'' where id = ''TC3-63''');
   perform pg_temp.reg('C63 Una capa de restriccion interna NO se puede publicar', r like '23514%compuerta_publicacion%', r);
-  r := pg_temp.intenta('update core.capa set estatus = ''vigente_admin'' where id = ''Inf01''');
+  r := pg_temp.intenta('update core.capa set estatus = ''vigente_admin'' where id = ''TC3-64''');
   perform pg_temp.reg('C64 Una capa sin metadato minimo NO pasa a vigente_admin', r like '23514%compuerta_validacion%', r);
   perform pg_temp.reg('C65 Las 9 capas internas de la carga D-17 dejaron su version 2 en capa_version (al menos 9: las capas validadas despues suman las suyas)',
     (select count(*) from core.capa_version where version = 2 and estatus = 'vigente_admin') >= 9,
