@@ -45,8 +45,20 @@ declare n bigint; begin
 create function pg_temp.reg(c text, ok boolean, d text) returns void language plpgsql as $$
 begin
   perform pg_temp.sin_identidad();
-  insert into resultados(caso, ok, detalle) values (c, ok, d);
+  -- un resultado nulo (comparacion contra NULL) cuenta como falla; antes se mostraba FALLA pero no se contaba (como en ciclo8)
+  insert into resultados(caso, ok, detalle) values (c, coalesce(ok, false), d);
 end $$;
+
+-- Fixture (c12): desde la migracion 252 una capa vectorial no se valida ni se publica sin al menos un elemento en core.capa_vector.
+-- Carga UN elemento minimo de prueba para la capa p (dentro de la transaccion: termina en ROLLBACK) y conserva el rol activo.
+create function pg_temp.con_geometria(p text) returns void language plpgsql as $$
+declare v_rol text := current_user;
+begin
+  execute 'reset role';
+  insert into core.capa_vector (id_capa, id_origen, cve_ent, cve_mun) values (p, 'fixture-' || p, '04', '001');
+  if v_rol <> session_user then execute format('set local role %I', v_rol); end if;
+end $$;
+
 grant all on pg_temp.resultados to public;
 
 insert into auth.users (id, email) values
@@ -217,6 +229,7 @@ begin
   r := pg_temp.intenta($q$select api.fn_dictaminar_capa('TC4-01','publicar')$q$);
   perform pg_temp.reg('C17 Publicar desde revision, saltandose la validacion, no pasa (55000)', r like '55000%', r);
   perform pg_temp.yo(ad);
+  perform pg_temp.con_geometria('TC4-01');
   r := pg_temp.intenta($q$select api.fn_dictaminar_capa('TC4-01','validar')$q$);
   perform pg_temp.reg('C18 El Administrador valida: vigente_admin con dictamen',
     r = 'OK' and (select estatus from core.capa where id='TC4-01') = 'vigente_admin'
@@ -257,6 +270,7 @@ begin
   r := pg_temp.intenta($q$select api.fn_dictaminar_capa('TC4-02','validar')$q$);
   perform pg_temp.reg('C25 El Capturista no dictamina su propia capa (42501)', r like '42501%', r);
   perform pg_temp.yo(ad);
+  perform pg_temp.con_geometria('TC4-02');
   r := pg_temp.intenta($q$select api.fn_dictaminar_capa('TC4-02','validar')$q$);
   perform pg_temp.reg('C26 Otro administrador si la valida', r = 'OK', r);
   perform pg_temp.yo(ca);
@@ -265,6 +279,7 @@ begin
   perform pg_temp.yo(ca);
   perform pg_temp.intenta($q$select api.fn_enviar_capa_revision('TC4-03')$q$);
   perform pg_temp.yo(ad);
+  perform pg_temp.con_geometria('TC4-03');
   perform pg_temp.intenta($q$select api.fn_dictaminar_capa('TC4-03','validar')$q$);
   perform pg_temp.yo(ti);
   r := pg_temp.intenta($q$select api.fn_dictaminar_capa('TC4-03','publicar')$q$);
