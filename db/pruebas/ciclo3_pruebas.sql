@@ -74,8 +74,9 @@ begin
     and (select count(*) from core.sector) = 31 and (select count(*) from core.fuente_informacion) = 17
     and (select count(*) from core.instrumento_origen) = 6,
     (select count(*) from core.indicador) || ' indicadores');
-  perform pg_temp.reg('C02 Territorio: 2,785 unidades (13 municipios + 2,772 localidades)',
-    (select count(*) from core.unidad_territorial) = 2785 and (select count(*) from core.unidad_territorial where nivel='municipio') = 13, '');
+  perform pg_temp.reg('C02 Territorio: 2,786 unidades (13 municipios + 2,772 localidades + la unidad 04 de nivel estado, migracion 256)',
+    (select count(*) from core.unidad_territorial) = 2786 and (select count(*) from core.unidad_territorial where nivel='municipio') = 13
+    and (select count(*) from core.unidad_territorial where nivel='estado') = 1, '');
   perform pg_temp.reg('C03 Matriz PIMUS 135, vinculos indicador-instrumento 205, indicador-eje 127, capa 87, capa-indicador 1030',
     (select count(*) from core.matriz_instrumento) = 135 and (select count(*) from core.indicador_instrumento) = 205
     and (select count(*) from core.indicador_eje) = 127 and (select count(*) from core.capa) = 87
@@ -217,8 +218,8 @@ begin
   insert into core.medicion_indicador (id_indicador, id_unidad, id_periodo, usuario_captura, usuario_validacion, fecha_validacion, valor, estado)
     values ('Im30', '04013', per, ca, ad, now(), 3, 'vigente_publico');
 
-  perform pg_temp.reg('C39 anon lee territorio y catalogos base (2,785 unidades, 5 ejes, 31 sectores, 17 fuentes)',
-    pg_temp.cuenta_anon('select 1 from api.unidad_territorial') = 2785 and pg_temp.cuenta_anon('select 1 from api.eje_tematico') = 5
+  perform pg_temp.reg('C39 anon lee territorio y catalogos base (2,786 unidades con la 04, 5 ejes, 31 sectores, 17 fuentes)',
+    pg_temp.cuenta_anon('select 1 from api.unidad_territorial') = 2786 and pg_temp.cuenta_anon('select 1 from api.eje_tematico') = 5
     and pg_temp.cuenta_anon('select 1 from api.sector') = 31 and pg_temp.cuenta_anon('select 1 from api.fuente_informacion') = 17, '');
   n := pg_temp.cuenta_anon('select 1 from api.indicador');
   perform pg_temp.reg('C40 anon ve el catalogo completo de indicadores activos (113); la aprobacion es un dato, no un filtro (E-6)',
