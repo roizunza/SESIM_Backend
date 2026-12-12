@@ -12,7 +12,7 @@ import EstadoCarga from '../plataforma/EstadoCarga';
 import { CAPAS_FIJAS, CAPAS_MASCARA, CAPAS_POBLACION, CAPAS_CON_ETIQUETA, CATEGORIAS } from '../../lib/sesim/capas';
 import { CONFIG_INICIAL } from '../../lib/sesim/estiloCapa';
 import { EJES_ESTRATEGICOS } from '../../lib/ejesEstrategicos';
-import { fnIndicadoresDeCapa, tablas } from '../../lib/sesim/api';
+import { fnIndicadoresDeCapa } from '../../lib/sesim/api';
 import { AVISOS } from '../../lib/avisosLegales';
 import { ATRIBUTOS_PUBLICOS } from '../../lib/sesim/descargas';
 import './Infografia.css';
@@ -66,21 +66,11 @@ function Indicadores({ capas }) {
   const [estado, setEstado] = useState({ cargando: true });
   useEffect(() => {
     let vivo = true;
-    Promise.all([Promise.all(capas.map((c) => fnIndicadoresDeCapa(c.id))), tablas(['medicion_publica', 'periodo']).catch(() => null)])
-      .then(([listas, med]) => {
+    Promise.all(capas.map((c) => fnIndicadoresDeCapa(c.id)))
+      .then((listas) => {
         if (!vivo) return;
         const unicos = new Map(listas.flat().map((i) => [i.id, i]));
-        const periodos = new Map((med?.periodo ?? []).map((p) => [p.id, p]));
-        const resumen = new Map();
-        for (const m of med?.medicion_publica ?? []) {
-          if (!unicos.has(m.id_indicador)) continue;
-          const r = resumen.get(m.id_indicador) ?? { n: 0, ultimo: null };
-          r.n += 1;
-          const p = periodos.get(m.id_periodo);
-          if (p && (!r.ultimo || String(p.fecha_inicio) > String(r.ultimo.fecha_inicio))) r.ultimo = p;
-          resumen.set(m.id_indicador, r);
-        }
-        setEstado({ indicadores: [...unicos.values()].sort((a, b) => a.id.localeCompare(b.id)), resumen, sinMediciones: !med });
+        setEstado({ indicadores: [...unicos.values()].sort((a, b) => a.id.localeCompare(b.id)) });
       })
       .catch((e) => vivo && setEstado({ error: e.message }));
     return () => {

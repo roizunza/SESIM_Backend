@@ -5,29 +5,15 @@ import { Layers, FileText, BarChart3, MapPin, ArrowRight, Users } from 'lucide-r
 import { useCatalogo } from '../../lib/sesim/useCatalogo';
 import { useFiltros } from '../../lib/sesim/filtrosGlobales';
 import { RUTAS, enlace } from '../../lib/rutas';
-import { publicables } from '../../lib/sesim/normativo';
+import { impactoTerritorial } from '../../lib/sesim/impactoTerritorial';
 import EstadoCarga, { Esqueleto } from '../plataforma/EstadoCarga';
 import { fmtNumero } from '../tablero/formato';
 import './SeccionVision.css';
 
-const TABLAS = ['medicion_publica', 'unidad_territorial', 'v_capa_por_municipio', 'instrumento_normativo'];
+// Solo catálogo y territorio (decisión N3): sin medicion_publica ni umbral_publico.
+const TABLAS = ['unidad_territorial', 'v_capa_por_municipio', 'instrumento_normativo', 'indicador', 'capa_indicador'];
 
-function impactoTerritorial(datos, idMunicipio) {
-  const municipios = datos.unidad_territorial.filter((u) => u.nivel === 'municipio');
-  const delCorte = (id) => !idMunicipio || id === idMunicipio;
-  const mediciones = datos.medicion_publica.filter((m) => delCorte(String(m.id_unidad).slice(0, 5)));
-  const normativo = publicables(datos.instrumento_normativo);
-  return {
-    poblacion: municipios.filter((m) => delCorte(m.id)).reduce((s, m) => s + (Number(m.pob_tot) || 0), 0),
-    indicadores: new Set(mediciones.map((m) => m.id_indicador)).size,
-    mediciones: mediciones.length,
-    capas: new Set(datos.v_capa_por_municipio.filter((r) => r.id_unidad && delCorte(r.id_unidad)).map((r) => r.id_capa)).size,
-    instrumentos: normativo.filter((d) => !idMunicipio || d.escala !== 'M' || d.id_unidad === idMunicipio).length,
-    locales: normativo.filter((d) => d.escala === 'M' && delCorte(d.id_unidad)),
-  };
-}
-
-/** Cobertura del sistema por municipio: bloque «Impacto esperado» (antes en Visión), con su filtro, cifras e instrumentos locales. */
+/** Cobertura del catálogo por municipio: bloque «Impacto esperado» (antes en Visión), con su filtro, cifras e instrumentos locales. */
 export default function ImpactoEsperado() {
   const { filtros, fijar } = useFiltros();
   const { datos, error } = useCatalogo(TABLAS);
@@ -35,7 +21,6 @@ export default function ImpactoEsperado() {
   const impacto = useMemo(() => (datos ? impactoTerritorial(datos, filtros.municipio) : null), [datos, filtros.municipio]);
   const municipios = useMemo(() => (datos ? datos.unidad_territorial.filter((u) => u.nivel === 'municipio').sort((a, b) => a.nom_mun.localeCompare(b.nom_mun, 'es')) : []), [datos]);
 
-  const fallo = error;
   const nombreCorte = filtros.municipio ? municipios.find((m) => m.id === filtros.municipio)?.nom_mun : 'Estado de Campeche';
 
   return (
@@ -54,13 +39,14 @@ export default function ImpactoEsperado() {
           </label>
         </div>
 
-        {!fallo && !impacto && <Esqueleto alto={130} etiqueta="Cargando resumen territorial" />}
+        {error && <EstadoCarga estado="error" titulo="No se pudo cargar el resumen territorial" mensaje={error} compacto />}
+        {!error && !impacto && <Esqueleto alto={130} etiqueta="Cargando resumen territorial" />}
         {impacto && (
           <>
             <div className="impacto">
               {[
                 { icono: Users, valor: impacto.poblacion, texto: 'habitantes en el territorio' },
-                { icono: BarChart3, valor: impacto.indicadores, texto: 'indicadores con mediciones publicadas' },
+                { icono: BarChart3, valor: impacto.indicadores, texto: 'indicadores del catálogo con capas en el territorio' },
                 { icono: Layers, valor: impacto.capas, texto: 'capas geográficas con elementos' },
                 { icono: FileText, valor: impacto.instrumentos, texto: 'instrumentos normativos aplicables' },
               ].map(({ icono: Icono, valor, texto }) => (
@@ -71,7 +57,6 @@ export default function ImpactoEsperado() {
                 </div>
               ))}
             </div>
-            {impacto.mediciones === 0 && <EstadoCarga estado="vacio" mensaje={`Aún no hay mediciones publicadas para ${nombreCorte}.`} compacto />}
             <div className="impacto__pie">
               {impacto.locales.length > 0 && (
                 <div>
