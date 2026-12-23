@@ -1,0 +1,33 @@
+/* Cajón «Reportes» del Auditor: mismo vidrio gris que el cajón de Seguimiento (tokens --sv-* de SeguimientoVidrio.css con [data-rol='auditor']). */
+.rp-cajon .sv-cuerpo { gap: 12px; }
+.rp-intro { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--sv-tinta2); }
+.rp-tarjeta { display: flex; flex-direction: column; gap: 8px; }
+.rp-tarjeta h3 { margin: 0; display: flex; align-items: center; gap: 8px; font: 700 .98rem/1.25 var(--fuente-titulo); color: var(--sv-tinta); }
+.rp-num { flex: none; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--sv-borde); background: color-mix(in srgb, var(--sv-tinta) 10%, transparent); font: 700 .74rem/1.3 var(--font-mono, ui-monospace, Menlo, monospace); color: var(--sv-beige); }
+.rp-tarjeta p { margin: 0; font-size: .82rem; line-height: 1.45; color: var(--sv-tinta2); }
+.rp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--sv-borde); font-size: .72rem; font-weight: 600; color: var(--sv-tinta2); }
+.rp-tarjeta--off { opacity: .72; }
+.rp-tarjeta--off h3 .rp-chip { margin-left: auto; }
+.rp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rp-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .74rem; font-weight: 700; letter-spacing: .04em; color: var(--sv-tinta2); }
+.rp-form .rp-ancho { grid-column: 1 / -1; }
+.rp-campo { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--sv-borde); background: var(--sv-tarjeta); }
+.rp-campo input, .rp-campo select { flex: 1; min-width: 0; min-height: 42px; border: 0; background: transparent; color: var(--sv-tinta); font: 600 .86rem var(--fuente-texto); color-scheme: dark; text-overflow: ellipsis; }
+.rp-campo select option { color: var(--per-texto); background: var(--per-superficie); }
+.rp-cuenta, .rp-aviso { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--sv-borde); background: var(--sv-tarjeta); font-size: .8rem; line-height: 1.4; color: var(--sv-tinta); }
+.rp-cuenta svg, .rp-aviso svg { flex: none; margin-top: 2px; color: var(--sv-acento); }
+.rp-aviso { border-style: dashed; border-color: color-mix(in srgb, var(--sv-beige) 70%, transparent); }
+.rp-formatos { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--sv-borde); background: var(--sv-tarjeta); color: var(--sv-tinta); font: 700 .84rem var(--fuente-texto); cursor: pointer; }
+.rp-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--sv-tinta) 14%, transparent); }
+.rp-btn--pri { background: var(--sv-tinta); color: var(--sv-fondo); border-color: var(--sv-tinta); }
+.rp-btn--pri:hover:not(:disabled) { background: color-mix(in srgb, var(--sv-tinta) 88%, transparent); }
+.rp-btn:disabled { opacity: .55; cursor: not-allowed; }
+.rp-btn:focus-visible { outline: 2px solid var(--sv-acento); outline-offset: 2px; }
+.rp-estado { margin: 0; font-size: .78rem; color: var(--sv-tinta3); }
+@media (max-width: 520px) { .rp-form { grid-template-columns: 1fr; } .rp-btn { flex: 1 1 30%; } }
+/* Celular: el cajón de Reportes lleva formularios; usa la altura completa y deja libre la barra de herramientas del mapa (igual que Seguimiento ampliado). */
+@media (max-width: 900px) {
+  .modal-drawer.dc-flotante.sg-cajon.rp-cajon { height: calc(100dvh - 124px); max-height: calc(100dvh - 124px); }
+}

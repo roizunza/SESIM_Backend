@@ -4,6 +4,7 @@ import { ExternalLink, FileText } from 'lucide-react';
 import { vCoberturaInstrumento, urlPdfInstrumento } from '../../lib/sesim/api';
 import { fmtFecha, fmtPublicacion } from '../../lib/sesim/normativo';
 import { enlace } from '../../lib/rutas';
+import { PERFILES_SEMAFORO } from '../../lib/sesim/sesion';
 import EstadoCarga from '../plataforma/EstadoCarga';
 import AvisoLegal from '../plataforma/AvisoLegal';
 import EnlaceInstitucional from '../plataforma/EnlaceInstitucional';
@@ -33,7 +34,7 @@ function Cobertura({ idInstrumento }) {
       {filas.map(([etiqueta, n, rel]) => (
         <div key={rel} className="ficha-campos__fila">
           <dt>{etiqueta}</dt>
-          <dd><EnlaceInstitucional to={enlace.indicadoresDeInstrumento(d.id, rel)}>{n} indicadores</EnlaceInstitucional></dd>
+          <dd><EnlaceInstitucional to={enlace.indicadoresDeInstrumento(d.id, rel)} perfiles={PERFILES_SEMAFORO}>{n} indicadores</EnlaceInstitucional></dd>
         </div>
       ))}
       <div className="ficha-campos__fila"><dt>Capas asociadas</dt><dd>{d.capas}</dd></div>

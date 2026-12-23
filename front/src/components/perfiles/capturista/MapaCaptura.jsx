@@ -64,7 +64,7 @@ function Municipios({ resaltar, mapa, colores }) {
       data={datos}
       style={(f) => {
         const c = colores?.get(f.properties.id);
-        if (c) return { color: '#ffffff', weight: 1.5, fillColor: c.color, fillOpacity: 0.62 };
+        if (c) return f.properties.id === idMun ? { color: '#9F2241', weight: 3.5, fillColor: c.color, fillOpacity: 0.62 } : { color: '#ffffff', weight: 1.5, fillColor: c.color, fillOpacity: 0.62 };
         return f.properties.id === idMun
           ? { color: '#9F2241', weight: 3, fillColor: '#9F2241', fillOpacity: 0.18 }
           : { color: '#53565A', weight: 0.8, fillOpacity: 0, dashArray: '3 3' };

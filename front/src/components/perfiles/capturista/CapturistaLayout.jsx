@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GeoJSON } from 'react-leaflet';
 import L from 'leaflet';
-import { Send, Pencil, Loader2, Maximize2, Trash2, Eye } from 'lucide-react';
+import { Pencil, Maximize2, Trash2, Eye } from 'lucide-react';
 import CapturistaSidebar from './CapturistaSidebar';
-import MedicionModal from './MedicionModal';
-import { CAPTURA_MEDICIONES } from './candados';
 import CapaCapturaModal from './CapaCapturaModal';
 import MapaCaptura from './MapaCaptura';
-import DetalleMedicion from '../comun/DetalleMedicion';
 import { useCatalogoOperativo } from '../comun/useCatalogoOperativo';
 import RechazosCaptura from './RechazosCaptura';
-import RecorridoGeovisor, { recorridoVisto, marcarRecorrido } from '../../geovisor/RecorridoGeovisor';
+import RecorridoGeovisor from '../../geovisor/RecorridoGeovisor';
+import { entradaPendiente, consumirEntrada } from '../../../lib/sesim/entradaSesion';
 import { pendientesRechazo } from '../../../lib/sesim/catalogoApi';
 import { cargarArbolCapas } from '../../../lib/sesim/capas';
 import { CONFIG_INICIAL } from '../../../lib/sesim/estiloCapa';
 import PanelFab from '../comun/PanelFab';
 import { usePanelLateral } from '../../../lib/sesim/usePanelLateral';
 import { useSesion } from '../../../lib/sesim/sesion';
-import { useMediciones, enviarMedicionApi, ultimoDictamenDe } from '../../../lib/sesim/medicionesApi';
 import { construirSimbologia } from '../../../lib/sesim/simbologia';
 import { toPathOptions, toPointLayer } from '../../../lib/leafletSymbology';
 import { colorDeEstilo } from './estiloNuevo';
@@ -38,10 +35,10 @@ import '../comun/Comun.css';
 
 /** Guía de primera visita (mismo recorrido con foco que el geovisor). Cada `sel` es una zona real; si no está a la vista el paso se omite. */
 const PASOS_GUIA_TODOS = [
-  { id: 'hacer', sel: '.cap-hacer', titulo: CAPTURA_MEDICIONES ? 'Tres cosas que puedes hacer' : 'Dos cosas que puedes hacer', texto: CAPTURA_MEDICIONES ? 'Subir una capa, actualizar una que ya existe o capturar la medición de un indicador. Cada botón dice qué hace.' : 'Subir una capa nueva o actualizar una que ya existe. Cada botón dice qué hace.', items: [
+  { id: 'hacer', sel: '.cap-hacer', titulo: 'Dos cosas que puedes hacer', texto: 'Subir una capa nueva o actualizar una que ya existe. Cada botón dice qué hace.', items: [
     { marca: '1', texto: 'Subir capa: la agregas a un grupo o indicador que ya existe, nunca de la nada.' },
     { marca: '2', texto: 'Actualizar capa: subes la versión nueva y explicas el cambio. Si la capa ya está vigente, tu cambio se manda como propuesta y la administración lo dictamina.' },
-    ...(CAPTURA_MEDICIONES ? [{ marca: '3', texto: 'Capturar medición: el valor de un indicador por municipio y periodo.' }] : [])] },
+    ] },
   { id: 'archivo', sel: '.cap-subir', titulo: 'El archivo, siempre GeoPackage', texto: 'Solo se acepta un GeoPackage (.gpkg) de hasta 50 MB, en EPSG:4326 y con una sola capa de elementos. El sistema lo revisa al instante y, si no pasa, te dice qué corregir. Mientras subes, tu capa se ve en el mapa (en guinda hasta que eliges su estilo; después, con ese estilo) y puedes encender otras como referencia. Con «Minimizar» ves el mapa completo sin perder nada. Los campos con asterisco (*) son obligatorios.' },
   { id: 'abrir-panel', sel: '.cap-toggle', selMovil: '.panel-fab', titulo: 'Abre o pliega tu panel', texto: 'Muestra tu panel completo o lo deja como una barra de íconos para tener más mapa.' },
   { id: 'pestanas', sel: '.cap-pestanas', titulo: 'Dos pestañas: Catálogo y Mi mesa de trabajo', texto: 'Catálogo es para explorar y elegir capas; Mi mesa de trabajo es para saber qué está pendiente de ti. Cambia entre una y otra cuando quieras.' },
@@ -69,28 +66,22 @@ const estiloPuntoPrevia = { radius: 7, color: '#ffffff', weight: 2, fillColor: C
 
 const CapturistaLayout = () => {
   const sesion = useSesion();
-  const api = useMediciones();
   const { catalogo, error } = useCatalogoOperativo();
   const [panelAbierto, setPanelAbierto, esMovil] = usePanelLateral();
-  const [modal, setModal] = useState({ abierto: false, id: null });
   // Subida en curso (asistente de subir/actualizar capa). El asistente guarda su propio estado y se queda MONTADO mientras exista `subida`;
   // minimizar solo lo oculta, así no se pierde el archivo, la ficha ni el paso. resumen = lo que el asistente cuenta de sí mismo.
   const [subida, setSubida] = useState(null);      // { modo, id, n, minimizada, resumen }
   const [confirmar, setConfirmar] = useState(null); // { tipo: 'reemplazar' | 'descartar', modo?, id? }
   const [vistaPrevia, setVistaPrevia] = useState(null);
   const [mapa, setMapa] = useState(null);
-  const [seleccion, setSeleccion] = useState(null);
-  const [errorAccion, setErrorAccion] = useState('');
   const [rechazos, setRechazos] = useState(false);
   const [rechazosCapas, setRechazosCapas] = useState([]);
-  const [enviandoId, setEnviandoId] = useState(null);
   const [arbol, setArbol] = useState(null);
   const [errorArbol, setErrorArbol] = useState('');
   const [version, setVersion] = useState(0);
   const [activas, setActivas] = useState(() => new Set());
   const [configPorCapa, setConfigPorCapa] = useState({});
-  const claveGuia = `sesim.capturista.recorrido.v4.${sesion?.id ?? 'anon'}`;
-  const [guia, setGuia] = useState(() => !recorridoVisto(claveGuia));
+  const [guia, setGuia] = useState(entradaPendiente) // se abre en cada inicio de sesión;
 
   const cargarRechazos = useCallback(() => {
     pendientesRechazo().then((r) => { if (Array.isArray(r)) setRechazosCapas(r); }).catch(() => {});
@@ -138,34 +129,6 @@ const CapturistaLayout = () => {
     return n;
   });
 
-  // La RLS ya limita al capturista a SUS mediciones.
-  const mias = CAPTURA_MEDICIONES ? api.mediciones : [];
-  const periodosPorId = useMemo(() => new Map(api.periodos.map((p) => [p.id, p])), [api.periodos]);
-  const seleccionada = mias.find((m) => m.id === seleccion);
-  const devueltas = useMemo(() => mias.filter((m) => m.estado === 'rechazado').map((m) => {
-    const d = ultimoDictamenDe(m.id, api.dictamenes);
-    return { id: m.id, titulo: `${m.id_indicador} · ${periodosPorId.get(m.id_periodo)?.etiqueta ?? '—'}`, detalle: catalogo?.unidades?.get(m.id_unidad)?.nombre ?? m.id_unidad, motivo: d?.comentario ?? d?.motivo ?? null, quien: d?.revisor ?? null, cuando: d?.fecha ?? null };
-  }), [mias, api.dictamenes, periodosPorId, catalogo]);
-  const tieneEvidencia = (id) => api.evidencias.some((e) => e.id_medicion === id && e.vigente);
-
-  const abrir = (id) => {
-    setErrorAccion('');
-    setSeleccion(id);
-    if (esMovil) setPanelAbierto(false);
-  };
-
-  const enviar = async (id) => {
-    setErrorAccion('');
-    setEnviandoId(id);
-    try {
-      await enviarMedicionApi(id);
-    } catch (err) {
-      setErrorAccion(err.message);
-    } finally {
-      setEnviandoId(null);
-    }
-  };
-
   const iniciarSubida = (modo, id) => {
     setConfirmar(null);
     setVistaPrevia(null);
@@ -202,7 +165,7 @@ const CapturistaLayout = () => {
     if (p.centrar) centrarEn(p.geojson);
   }, [centrarEn]);
 
-  const cerrarGuia = () => { marcarRecorrido(claveGuia); setGuia(false); };
+  const cerrarGuia = () => { consumirEntrada(); setGuia(false); };
 
   return (
     <div className={`dashboard-fullscreen-container cap-contenedor${!esMovil && !panelAbierto ? ' cap-contenedor--riel' : ''}${subida && !subida.minimizada && !esMovil ? ' cap-contenedor--asistente' : ''}`}>
@@ -212,7 +175,6 @@ const CapturistaLayout = () => {
         configDe={configDe}
         onAlternarCapa={alternarSimbologia}
         onAlternarCategoria={alternarCategoria}
-        resaltarUnidad={seleccionada?.id_unidad}
         onMapa={setMapa}
         onGuia={() => setGuia(true)}
         panelAbierto={panelAbierto && !esMovil}
@@ -236,10 +198,6 @@ const CapturistaLayout = () => {
           esMovil={esMovil}
           sesion={sesion}
           catalogo={catalogo}
-          mediciones={mias}
-          periodosPorId={periodosPorId}
-          evidencias={api.evidencias}
-          seleccion={seleccion}
           rechazosCapas={rechazosCapas}
           capasMias={capasMias}
           arbol={arbol}
@@ -250,8 +208,6 @@ const CapturistaLayout = () => {
           subida={subida?.resumen ? { titulo: subida.resumen.titulo, paso: subida.resumen.paso, total: subida.resumen.total, modo: subida.modo, minimizada: subida.minimizada } : null}
           onContinuarSubida={continuarSubida}
           onDescartarSubida={cerrarSubida}
-          onNueva={() => { setModal({ abierto: true, id: null }); if (esMovil) setPanelAbierto(false); }}
-          onSeleccionar={abrir}
           onRechazos={() => { setRechazos(true); if (esMovil) setPanelAbierto(false); }}
           onGuia={() => { setGuia(true); }}
         />
@@ -262,8 +218,6 @@ const CapturistaLayout = () => {
           sesion={sesion}
           onClose={() => { setRechazos(false); cargarRechazos(); }}
           onCambio={cargarRechazos}
-          medicionesDevueltas={devueltas}
-          onAbrirMedicion={(id) => { setRechazos(false); abrir(id); }}
           capas={capasTodas}
           onProponer={(id) => { setRechazos(false); abrirCapa('actualizar', id); }}
         />
@@ -282,12 +236,6 @@ const CapturistaLayout = () => {
       )}
 
       {(error || errorArbol) && <div className="aviso aviso-error cap-aviso-flotante">No se pudo cargar el catálogo: {error || errorArbol}</div>}
-      {CAPTURA_MEDICIONES && api.error && (
-        <div className="aviso aviso-error cap-aviso-flotante cap-aviso-flotante--2">
-          No se pudieron leer sus mediciones: {api.error}
-          <button type="button" className="btn-base btn-secondary" style={{ width: 'auto', height: 28 }} onClick={() => api.recargar()}>Reintentar</button>
-        </div>
-      )}
 
       {catalogoCapas && subida && (
         <CapaCapturaModal
@@ -319,47 +267,6 @@ const CapturistaLayout = () => {
             </div>
           </div>
         </div>
-      )}
-
-      {catalogo && seleccionada && !modal.abierto && (
-        <DetalleMedicion
-          idMedicion={seleccionada.id}
-          catalogo={catalogo}
-          real
-          onClose={() => setSeleccion(null)}
-          pie={
-            ['borrador', 'rechazado'].includes(seleccionada.estado) ? (
-              <>
-                {errorAccion && <div className="aviso aviso-error">{errorAccion}</div>}
-                <div className="fila-botones">
-                  <button type="button" className="btn-base btn-secondary" onClick={() => setModal({ abierto: true, id: seleccionada.id })}><Pencil size={14} /> Editar</button>
-                  <button
-                    type="button"
-                    className="btn-base btn-primary"
-                    disabled={enviandoId === seleccionada.id || !tieneEvidencia(seleccionada.id)}
-                    aria-busy={enviandoId === seleccionada.id}
-                    title={tieneEvidencia(seleccionada.id) ? '' : 'Adjunte una evidencia (Editar) para poder enviarla'}
-                    onClick={() => enviar(seleccionada.id)}
-                  >
-                    {enviandoId === seleccionada.id ? <Loader2 size={14} className="girando" /> : <Send size={14} />} {enviandoId === seleccionada.id ? 'Enviando…' : seleccionada.estado === 'rechazado' ? 'Reenviar' : 'Enviar a revisión'}
-                  </button>
-                </div>
-              </>
-            ) : null
-          }
-        />
-      )}
-
-      {catalogo && (
-        <MedicionModal
-          abierto={modal.abierto}
-          idMedicion={modal.id}
-          sesion={sesion}
-          catalogo={catalogoCapas ?? catalogo}
-          onClose={() => setModal({ abierto: false, id: null })}
-          onGuardada={(id) => setSeleccion(id)}
-          onVerCapa={(id) => setActivas((x) => new Set([...x, id]))}
-        />
       )}
 
       <RecorridoGeovisor

@@ -5,6 +5,7 @@ import {
   listarDiasInhabiles, guardarDiaInhabil, quitarDiaInhabil,
 } from '../../../lib/sesim/catalogoApi';
 import { fechaCorta, fechaDia } from './formato';
+import { puedeReabrir, QUIEN_REABRE } from './reglasRechazos';
 import './Comun.css';
 
 /**
@@ -12,15 +13,14 @@ import './Comun.css';
  * aquí un pendiente con 10 días hábiles (lunes a viernes, sin los días inhábiles del calendario) para decidir:
  *  · Retomar: se compromete a corregirlo (sigue en su lista) y puede reenviarlo a revisión.
  *  · Quitar de mi lista: lo descarta (no se borra nada; queda en el historial y un Administrador puede reabrirlo).
- * Pasado el plazo sale solo de su lista (vencida). Administrador y Titular reabren vencidos/descartados;
- * el Auditor solo mira. El Titular además mantiene el calendario de días inhábiles.
+ * Pasado el plazo sale solo de su lista (vencida). Reabrir vencidos/descartados: ver reglasRechazos.js (quien incumplió nunca lo reabre;
+ * capas, Administrador o Titular; instrumentos, solo el Titular). El Auditor solo mira. El Titular además mantiene el calendario de días inhábiles.
  */
 const ETIQUETA = { pendiente: 'Pendiente', retomada: 'Retomada', atendida: 'Reenviada', descartada: 'Quitada de la lista', vencida: 'Vencida' };
 
 export default function RechazosPanel({ sesion, onClose, onCambio }) {
   const rol = sesion?.perfil;
   const puedeDecidir = rol === 'capturista' || rol === 'administrador' || rol === 'administrador_titular';
-  const puedeReabrir = rol === 'administrador' || rol === 'administrador_titular';
   const [verCerrados, setVerCerrados] = useState(false);
   const [filas, setFilas] = useState([]);
   const [dias, setDias] = useState([]);
@@ -65,7 +65,7 @@ export default function RechazosPanel({ sesion, onClose, onCambio }) {
         <section>
           <p className="text-muted" style={{ marginBottom: 8 }}>
             Cada rechazo da <strong>10 días hábiles</strong> (lunes a viernes, sin días inhábiles) para decidir: retomarlo y corregirlo, o quitarlo de la lista.
-            Si el plazo se pasa, sale solo de la lista; nada se borra y un Administrador puede reabrirlo.
+            Si el plazo se pasa, sale solo de la lista y nada se borra. Quién lo reabre: {QUIEN_REABRE}
           </p>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <input type="checkbox" checked={verCerrados} onChange={(e) => setVerCerrados(e.target.checked)} /> Ver también los cerrados (reenviados, quitados y vencidos)
@@ -101,7 +101,7 @@ export default function RechazosPanel({ sesion, onClose, onCambio }) {
                           <button className="btn-base btn-tertiary" style={{ width: 'auto', height: 26 }} disabled={ocupado} onClick={() => ejecutar(() => decidirRechazo(f.id_dictamen, 'descartar'))}><EyeOff size={13} /> Quitar</button>
                         </>
                       )}
-                      {puedeReabrir && ['vencida', 'descartada'].includes(f.estado) && (
+                      {puedeReabrir({ rol, idUsuario: sesion?.id, fila: f }) && (
                         <button className="btn-base btn-tertiary" style={{ width: 'auto', height: 26 }} disabled={ocupado} onClick={() => ejecutar(() => reabrirRechazo(f.id_dictamen))}><RotateCcw size={13} /> Reabrir</button>
                       )}
                     </td>

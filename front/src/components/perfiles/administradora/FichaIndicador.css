@@ -1,0 +1,71 @@
+/* Ficha del indicador (Bloque 1). Solo variables de la paleta y de los perfiles: nada de colores escritos a mano. */
+
+.fi-estado { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fi-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--pal-linea); background: var(--pal-superficie); color: var(--pal-titulo); font-size: var(--t-nota); font-weight: 700; }
+.fi-chip--ok { border-color: var(--per-principal); background: var(--pal-verde-fondo); }
+.fi-chip--baja { border-style: dashed; color: var(--pal-texto-2); }
+
+.fi-solo { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--pal-superficie); border: 1px dashed var(--pal-linea); font-size: var(--t-nota); color: var(--pal-texto-2); line-height: 1.45; }
+.fi-solo svg { flex: none; margin-top: 2px; }
+
+/* Medidor «para aprobar» */
+.fi-med { display: flex; flex-direction: column; gap: 10px; }
+.fi-med__min { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--pal-texto-2); background: var(--pal-superficie); }
+.fi-med__min--ok { border-color: var(--per-principal); background: var(--pal-verde-fondo); }
+.fi-med__min svg { flex: none; margin-top: 1px; }
+.fi-med__min strong { display: block; }
+.fi-med__min small { display: block; color: var(--pal-texto-2); line-height: 1.4; }
+.fi-med__tit { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: var(--t-nota); }
+.fi-med__tit small { color: var(--pal-texto-2); }
+.fi-med__celdas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; }
+.fi-med__celdas i { height: 10px; border-radius: 999px; background: var(--pal-superficie-3); }
+.fi-med__celdas i.on { background: var(--per-principal); }
+.fi-med__recos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fi-reco { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; border: 1px dashed var(--pal-linea); background: var(--pal-superficie); color: var(--pal-texto-2); font-size: var(--t-nota); }
+.fi-reco.on { border-style: solid; border-color: var(--per-principal); background: var(--pal-verde-fondo); color: var(--pal-titulo); }
+
+/* Marca de cada campo */
+.fi-marca { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 0 8px; border-radius: 999px; font: 700 .72rem/1.6 var(--fuente-texto); border: 1px solid var(--pal-linea); background: var(--pal-superficie); color: var(--pal-texto-2); white-space: nowrap; }
+.fi-marca--lleno { border-color: var(--per-principal); color: var(--pal-titulo); background: var(--pal-verde-fondo); }
+.fi-marca--req { border-style: dashed; border-color: var(--pal-guinda); color: var(--pal-guinda-inst); }
+.fi-marca--reco { border-style: dashed; }
+.fi-falta { color: var(--pal-texto-2); font-weight: 400; }
+.fi-error { margin: 2px 0 0; font-size: var(--t-nota); font-weight: 600; color: var(--pal-guinda-inst); }
+.fi-campo--error .form-input { border-color: var(--pal-guinda); }
+.fi-campos { display: flex; flex-direction: column; gap: 12px; }
+
+/* Vínculos */
+.fi-subtit { margin: 10px 0 6px; font-size: var(--t-nota); font-weight: 700; color: var(--pal-titulo); }
+.fi-subtit:first-of-type { margin-top: 0; }
+.fi-lista { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fi-vinculo { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--pal-superficie); border: 1px solid var(--pal-linea); font-size: var(--t-nota); }
+.fi-vinculo > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fi-vinculo small { display: block; color: var(--pal-texto-2); }
+.fi-vinculo button { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--per-principal); background: none; color: var(--per-superficie); font: 700 var(--t-nota)/1 var(--fuente-texto); cursor: pointer; }
+.fi-vinculo button:hover:not(:disabled) { background: var(--per-principal); color: var(--per-texto); }
+.fi-vinculo button:disabled { opacity: .55; cursor: not-allowed; }
+.fi-vacio { color: var(--pal-texto-2); font-size: var(--t-nota); }
+
+/* Pie con las acciones: siempre a la vista aunque la ficha sea larga */
+.fi-pie { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+.fi-pie .btn-base { width: auto; }
+.fi-pie__ayuda { align-self: center; margin: 0; font-size: var(--t-nota); color: var(--pal-texto-2); line-height: 1.4; }
+.fi-bloqueado { opacity: .7; }
+
+.fi-pie .btn-base:disabled { opacity: .55; cursor: not-allowed; }
+
+/* En celular la ficha ocupa todo el contenedor: queda por encima del botón «Mi panel» (z-index 1300) y por debajo del panel lateral (3001) */
+@media (max-width: 820px) {
+  .cap-contenedor .modal-drawer.dc-flotante[aria-label="Ficha del indicador"] { z-index: 1400; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: auto; border-radius: 0; }
+}
+
+@media (max-width: 560px) {
+  .dashboard-fullscreen-container .fi-pie .btn-base { flex: 1 1 150px; justify-content: center; }
+  .fi-vinculo { flex-wrap: wrap; }
+}
+
+/* Reglas de captura por unidad (desplegable bajo «Cómo se mide») */
+.fi-reglas { margin-top: 10px; border: 1px solid var(--pal-linea); border-radius: 12px; background: var(--pal-superficie); }
+.fi-reglas > summary { cursor: pointer; padding: 8px 12px; font-size: var(--t-nota); font-weight: 700; color: var(--pal-titulo); }
+.fi-reglas[open] > summary { border-bottom: 1px solid var(--pal-linea); }
+.fi-reglas > .vu { padding: 10px 12px 12px; }

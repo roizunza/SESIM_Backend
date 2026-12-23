@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { useSearchParams } from 'react-router-dom';
 import { Layers, Eye } from 'lucide-react';
 import { Catalogo } from '../capturista/CapturistaSidebar';
 import { geojsonDeCapa } from '../../../lib/sesim/api';
 import AdministradorSidebar from './AdministradorSidebar';
 import DictamenCapa from './DictamenCapa';
-import TableroTerritorial from './TableroTerritorial';
+import FichaInstrumento from './FichaInstrumento';
+import FichaIndicador from './FichaIndicador';
+import CajonSeguimiento from '../../seguimiento/CajonSeguimiento';
+import CajonDatos from './CajonDatos';
 import InvitacionesPanel from './InvitacionesPanel';
 import RechazosPanel from '../comun/RechazosPanel';
 import MapaCaptura from '../capturista/MapaCaptura';
@@ -15,7 +19,9 @@ import { cargarArbolCapas } from '../../../lib/sesim/capas';
 import { CONFIG_INICIAL } from '../../../lib/sesim/estiloCapa';
 import { usePanelLateral } from '../../../lib/sesim/usePanelLateral';
 import { useSesion } from '../../../lib/sesim/sesion';
-import RecorridoGeovisor, { recorridoVisto, marcarRecorrido } from '../../geovisor/RecorridoGeovisor';
+import RecorridoGeovisor from '../../geovisor/RecorridoGeovisor';
+import { entradaPendiente, consumirEntrada } from '../../../lib/sesim/entradaSesion';
+import { leerAperturaSeguimiento } from '../../../lib/sesim/seguimientoVista';
 import '../capturista/Capturista.css';
 import '../comun/Comun.css';
 import './AdminPerfil.css';
@@ -31,20 +37,20 @@ import './AdminPerfil.css';
  * Pendiente (siguiente bloque): el tablero territorial, que vivirá en el geovisor con datos reales.
  */
 const PASOS_GUIA = [
-  { id: 'hacer', sel: '.cap-pestanas', titulo: 'Tres pestañas, tres tareas', texto: 'Cada pestaña es una tarea con su propia acción. Las capas las sube el Capturista; la administración sube instrumentos e indicadores y el Titular los dictamina.', items: [
-    { marca: '1', texto: 'Dictaminar: lo que espera dictamen, de lo más urgente a lo menos. El Titular ve instrumentos, indicadores y capas; el Administrador, las capas, y lo que subió queda «esperando al Titular».' },
+  { id: 'riel', sel: '.adm-riel', titulo: 'Tu riel de trabajo', texto: 'La columna de íconos siempre está a la vista; pasa el cursor para ver el nombre de cada uno. Arriba, lo que trabajas; abajo, lo general. Las capas las sube el Capturista; la administración sube instrumentos e indicadores y el Titular los dictamina.', items: [
+    { marca: '1', texto: 'Por dictaminar: lo que espera dictamen, de lo más urgente a lo menos. El Titular ve instrumentos, indicadores y capas; el Administrador, las capas, y lo que subió queda «esperando al Titular».' },
     { marca: '2', texto: 'Instrumentos: la administración los sube y envía a revisión; solo el Titular los valida, publica, devuelve y da de baja.' },
-    { marca: '3', texto: 'Indicadores: la administración los sube y edita mientras no estén aprobados; solo el Titular los aprueba, edita ya aprobados, da de baja y reactiva.' }] },
-  { id: 'accesos', sel: '.adm-accesos', titulo: 'Devoluciones y plazos', texto: 'Aquí ves todo lo que se devolvió, a quién, el motivo y los 10 días hábiles que le quedan. Lo que devolviste y lo que te devolvieron a ti. El Titular además tiene Trazabilidad (la vida de cada capa, instrumento e indicador) y administra usuarios e invitaciones.' },
-  { id: 'abrir-panel', sel: '.cap-toggle', selMovil: '.panel-fab', titulo: 'Abre o pliega tu panel', texto: 'Muestra el panel completo o lo deja como barra de íconos para tener más mapa.' },
-  { id: 'capas', sel: '.adm-capas-btn', titulo: 'Capas del mapa', texto: 'Junto al zoom y la simbología. Abre el catálogo de capas (Mapa base, Diagnóstico e Indicadores) para encenderlas en el mapa y abrir su ficha. Al dictaminar, la capa se enciende y se centra sola: el mapa siempre queda a la vista.' },
+    { marca: '3', texto: 'Indicadores: la administración los sube y edita mientras no estén aprobados; solo el Titular los aprueba, retira la aprobación, da de baja y reactiva (en pantalla el Titular revisa la ficha, no la edita).' },
+    { marca: '4', texto: 'Devoluciones y plazos: todo lo que se devolvió, a quién, el motivo y los 10 días hábiles que le quedan. Lo que devolviste y lo que te devolvieron a ti. El Titular además administra usuarios e invitaciones y abre la Trazabilidad desde el Historial.' }] },
+  { id: 'mesa', sel: '.adm-mesa', selMovil: '.adm-movil', titulo: 'La mesa de trabajo', texto: 'Al elegir un ícono del riel se despliega aquí su lista. Si pulsas de nuevo el mismo ícono (o el botón de plegar), la mesa se pliega y el mapa queda completo. El detalle de cada elemento se abre en una ventana a la derecha, nunca aquí dentro.' },
+  { id: 'capas', sel: '.adm-capas-btn', titulo: 'Capas del mapa', texto: 'Junto al zoom y la simbología (y también desde el riel). Abre el catálogo de capas (Mapa base, Diagnóstico e Indicadores) para encenderlas en el mapa y abrir su ficha. Al dictaminar, la capa se enciende y se centra sola: el mapa siempre queda a la vista.' },
   { id: 'dictaminar', sel: '.adm-grupo, .cap-mesa', titulo: 'Qué espera tu dictamen', texto: 'Se ordena de lo más urgente a lo menos: actualizaciones propuestas a capas vigentes, capas nuevas en revisión y capas validadas que faltan publicar. Toca una para abrir su ficha.' },
   { id: 'ficha', sel: '.cap-mesa', titulo: 'La ficha de cada capa', texto: 'Muestra a qué categoría pertenece (Mapa base, Diagnóstico o Indicadores), en qué estado va y si ya está aprobada, la justificación de quien la envió y el botón «Ver campos y registros»: una ventana que puedes mover, redimensionar y minimizar para no tapar el mapa.' },
-  { id: 'reglas', sel: '.cap-pestanas', titulo: 'Reglas que cuida el sistema', texto: 'Cuatro ojos: quien envió una capa no la valida ni la publica. Para publicar, su restricción de uso debe ser «pública». Devolver o rechazar exige un motivo y abre 10 días hábiles para quien debe corregir.' },
+  { id: 'reglas', sel: '.adm-riel', titulo: 'Reglas que cuida el sistema', texto: 'Cuatro ojos: quien envió una capa no la valida ni la publica. Para publicar, su restricción de uso debe ser «pública». Devolver o rechazar exige un motivo y abre 10 días hábiles para quien debe corregir.' },
   { id: 'herramientas', sel: '.mc-grupo', titulo: 'Herramientas y simbología, juntas', texto: 'Capas del mapa, satélite o mapa claro, acercar, alejar, medir y esta guía van en una sola barra con la simbología debajo. Arrástrala desde el asa de la izquierda (o desde «Simbología») para moverla: viajan juntas.' },
-  { id: 'modos', sel: '.adm-modos', titulo: 'Mapa, Tablero y Semáforo', texto: 'Tablero resume lo publicado (indicadores, municipios con dato, capas por estado). Semáforo lista los indicadores con su color y, al elegir uno, pinta los municipios en el mapa. Todo viene del servidor y solo cuenta lo publicado.' },
-  { id: 'bitacora', sel: '.cap-bitacora', titulo: 'La bitácora completa', texto: 'Todo lo que pasa en capas, instrumentos, catálogos y cuentas, por día, con filtros por tipo, estado y usuario. Se puede exportar a CSV. Solo se agrega, nunca se edita.' },
-  { id: 'guia', sel: '.cap-guia-btn', titulo: 'Vuelve cuando quieras', texto: 'Con el botón «?» abres de nuevo esta guía.' },
+  { id: 'modos', sel: '.adm-riel button[aria-label^="Seguimiento"], .adm-riel--franja button[aria-label^="Seguimiento"]', titulo: 'Seguimiento', texto: 'Este botón del riel abre un panel con tres vistas: Resumen (cómo va el catálogo y qué falta para encender el semáforo), Indicadores (cada uno con su estado y por qué) e Indicador (su tarjeta; al elegirlo, el mapa pinta los municipios según su regla). «Abrir ampliado» lo lleva a pantalla completa. Todo viene del servidor y solo cuenta lo publicado.' },
+  { id: 'bitacora', sel: '.cap-bitacora', titulo: 'El Historial (bitácora)', texto: 'Todo lo que pasa en capas, instrumentos, catálogos y cuentas, por día, con filtros por tipo, estado y usuario. Se puede exportar a CSV. Solo se agrega, nunca se edita.' },
+  { id: 'guia', sel: '.cap-guia-btn', titulo: 'Vuelve cuando quieras', texto: 'Con el botón «?» del riel abres de nuevo esta guía; también se abre sola cada vez que inicias sesión.' },
 ];
 
 const AdministradorLayout = () => {
@@ -56,16 +62,22 @@ const AdministradorLayout = () => {
   const [activas, setActivas] = useState(() => new Set());
   const [configPorCapa, setConfigPorCapa] = useState({});
   const [dictamen, setDictamen] = useState(null); // id de la capa abierta
+  const [ficha, setFicha] = useState(undefined); // undefined = cerrada · null = alta · objeto = indicador abierto
+  const [instrumento, setInstrumento] = useState(undefined); // undefined = cerrada · null = alta · objeto = instrumento abierto
+  const [versionInd, setVersionInd] = useState(0); // sube cuando una ficha (indicador o instrumento) guardó algo: las listas se releen
+  const [datos, setDatos] = useState(false); // «Datos» (simulación del Bloque 2): matriz, captura y revisión
   const [rechazos, setRechazos] = useState(false);
   const [nRechazos, setNRechazos] = useState(0);
   const [invitaciones, setInvitaciones] = useState(false);
   const [mapa, setMapa] = useState(null);
   const [capasAbiertas, setCapasAbiertas] = useState(false);
-  const [modo, setModo] = useState('mapa'); // 'mapa' | 'tablero' | 'semaforo'
+  const [modo, setModo] = useState('mapa'); // 'mapa' | 'seguimiento'
   const [coloresUnidad, setColoresUnidad] = useState(null);
-  const claveGuia = `sesim.administracion.recorrido.v1.${sesion?.id ?? 'anon'}`;
-  const [guia, setGuia] = useState(() => !recorridoVisto(claveGuia));
-  const cerrarGuia = () => { marcarRecorrido(claveGuia); setGuia(false); };
+  const [unidadResaltada, setUnidadResaltada] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const [aperturaSeg, setAperturaSeg] = useState(null); // indicador/municipio pedidos por un enlace (p. ej. «Ver en el mapa» de la vista Ejecutiva)
+  const [guia, setGuia] = useState(entradaPendiente) // se abre en cada inicio de sesión;
+  const cerrarGuia = () => { consumirEntrada(); setGuia(false); };
 
   const contarRechazos = useCallback(() => {
     pendientesRechazo().then((r) => { if (Array.isArray(r)) setNRechazos(r.length); }).catch(() => {});
@@ -93,6 +105,15 @@ const AdministradorLayout = () => {
     return n;
   });
   const cerrar = () => { if (esMovil) setPanelAbierto(false); };
+  // K3: por debajo de 1600 px, al abrir un modal (ficha o dictamen) la mesa se pliega sola y se restaura al cerrarlo.
+  const hayModal = Boolean(dictamen) || ficha !== undefined || instrumento !== undefined || datos;
+  const plegadaPorModal = useRef(false);
+  useEffect(() => {
+    if (esMovil) return;
+    // «Datos» es la ventana más ancha: pliega la mesa a cualquier ancho para no tapar el mapa; los demás modales, solo por debajo de 1600 px.
+    if (hayModal && (datos || window.innerWidth < 1600) && panelAbierto) { plegadaPorModal.current = true; setPanelAbierto(false); }
+    else if (!hayModal && plegadaPorModal.current) { plegadaPorModal.current = false; setPanelAbierto(true); }
+  }, [hayModal, datos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Al abrir una capa para dictaminar se enciende en el mapa y se centra, dejando libres el panel y la ficha.
   const verEnMapa = useCallback(async (id) => {
@@ -105,12 +126,24 @@ const AdministradorLayout = () => {
       if (b.isValid()) mapa.flyToBounds(b, { paddingTopLeft: [esMovil ? 20 : (panelAbierto ? 480 : 110), 90], paddingBottomRight: [esMovil ? 20 : 520, 70], duration: 1, maxZoom: 14 });
     } catch { /* capa sin geometría cargada todavía: solo se enciende */ }
   }, [arbol, mapa, esMovil, panelAbierto]);
-  const abrirDictamen = (id) => { setModo('mapa'); setDictamen(id); setCapasAbiertas(false); cerrar(); verEnMapa(id); };
-  const cambiarModo = (m) => { setModo(m); if (m !== 'mapa') { setDictamen(null); setCapasAbiertas(false); cerrar(); } };
+  const abrirDictamen = (id) => { setDatos(false); setModo('mapa'); setFicha(undefined); setInstrumento(undefined); setDictamen(id); setCapasAbiertas(false); cerrar(); verEnMapa(id); };
+  const abrirFicha = (ind) => { setDatos(false); setDictamen(null); setInstrumento(undefined); setCapasAbiertas(false); setFicha(ind); cerrar(); };
+  const abrirInstrumento = (inst) => { setDatos(false); setDictamen(null); setFicha(undefined); setCapasAbiertas(false); setInstrumento(inst); cerrar(); };
+  const cambiarModo = (m) => { setModo(m); if (m !== 'mapa') { setDatos(false); setDictamen(null); setCapasAbiertas(false); cerrar(); } };
+  // Enlace «Ver en el mapa»: abre el cajón Seguimiento en el indicador pedido y limpia la dirección para que no se repita al recargar.
+  useEffect(() => {
+    const ap = leerAperturaSeguimiento(params);
+    if (!params.has('seguimiento')) return;
+    if (ap) { setAperturaSeg(ap); cambiarModo('seguimiento'); }
+    const n = new URLSearchParams(params); n.delete('seguimiento'); n.delete('municipio');
+    setParams(n, { replace: true });
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
+  const modoPrevio = useRef(modo);
+  useEffect(() => { if (modoPrevio.current === 'seguimiento' && modo !== 'seguimiento') setAperturaSeg(null); modoPrevio.current = modo; }, [modo]);
   const nPendientes = useMemo(() => capasTodas.filter((c) => c.metadatos_extra?.actualizacion_pendiente?.estado === 'pendiente' || c.estatus === 'revision' || c.estatus === 'vigente_admin').length, [capasTodas]);
 
   return (
-    <div className={`dashboard-fullscreen-container cap-contenedor adm-contenedor${!esMovil && !panelAbierto ? ' cap-contenedor--riel' : ''}`}>
+    <div className={`dashboard-fullscreen-container cap-contenedor adm-contenedor${!esMovil && !panelAbierto ? ' cap-contenedor--riel' : ''}${modo === 'seguimiento' ? ' adm-contenedor--seguimiento' : ''}`}>
       <MapaCaptura
         capas={capasEnMapa}
         capasDibujo={capasEnMapa}
@@ -121,6 +154,7 @@ const AdministradorLayout = () => {
         onMapa={setMapa}
         agrupar
         coloresUnidad={coloresUnidad}
+        resaltarUnidad={unidadResaltada}
         extraHerramientas={(
           <button type="button" className="adm-capas-btn" aria-expanded={capasAbiertas} onClick={() => setCapasAbiertas((v) => !v)} title="Capas del mapa" aria-label="Capas del mapa">
             <Layers size={18} aria-hidden="true" />{activas.size > 0 && <span className="adm-n">{activas.size}</span>}
@@ -137,12 +171,6 @@ const AdministradorLayout = () => {
         textoVacio="Aquí aparecerán los colores de lo que veas en el mapa. Enciende una capa con el botón de capas de esta barra o ábrela desde «Dictaminar» y pulsa «Ver la capa en el mapa»."
       />
 
-      <div className="adm-modos" role="group" aria-label="Modo de la vista">
-        <button type="button" aria-pressed={modo === 'mapa'} onClick={() => cambiarModo('mapa')}>Mapa</button>
-        <button type="button" aria-pressed={modo === 'tablero'} onClick={() => cambiarModo(modo === 'tablero' ? 'mapa' : 'tablero')}>Tablero</button>
-        <button type="button" aria-pressed={modo === 'semaforo'} onClick={() => cambiarModo(modo === 'semaforo' ? 'mapa' : 'semaforo')}>Semáforo</button>
-      </div>
-
       <PanelFab abierto={panelAbierto} esMovil={esMovil} onAbrir={() => setPanelAbierto(true)} onCerrar={() => setPanelAbierto(false)} etiqueta="Mi panel" />
 
       <div className="floating-sidebar-wrapper">
@@ -157,7 +185,15 @@ const AdministradorLayout = () => {
           onAlternarCapa={alternarCapa}
           nRechazos={nRechazos}
           onDictaminar={abrirDictamen}
-          onAbrirCapas={() => { setCapasAbiertas(true); cerrar(); }}
+          onAbrirCapas={() => { setCapasAbiertas((v) => !v); cerrar(); }}
+          capasAbiertas={capasAbiertas}
+          seguimientoAbierto={modo === 'seguimiento'}
+          onSeguimiento={() => cambiarModo(modo === 'seguimiento' ? 'mapa' : 'seguimiento')}
+          datosAbierto={datos}
+          onDatos={() => { if (datos) { setDatos(false); return; } setDictamen(null); setFicha(undefined); setInstrumento(undefined); setCapasAbiertas(false); setModo('mapa'); setDatos(true); cerrar(); }}
+          onAbrirIndicador={abrirFicha}
+          onAbrirInstrumento={abrirInstrumento}
+          versionInd={versionInd}
           onRechazos={() => { setRechazos(true); cerrar(); }}
           onInvitaciones={() => { setInvitaciones(true); cerrar(); }}
           onGuia={() => setGuia(true)}
@@ -174,7 +210,30 @@ const AdministradorLayout = () => {
         />
       )}
 
-      {modo !== 'mapa' && <TableroTerritorial key={modo} modo={modo} capas={capasTodas} pendientes={nPendientes} onCerrar={() => cambiarModo('mapa')} onColores={setColoresUnidad} />}
+      {ficha !== undefined && (
+        <FichaIndicador
+          key={ficha?.id ?? 'nuevo'}
+          ind={ficha}
+          titular={sesion?.perfil === 'administrador_titular'}
+          onClose={() => setFicha(undefined)}
+          onCambio={() => setVersionInd((v) => v + 1)}
+          onVerCapa={(id) => { setModo('mapa'); setCapasAbiertas(false); verEnMapa(id); }}
+        />
+      )}
+
+      {instrumento !== undefined && (
+        <FichaInstrumento
+          key={instrumento?.id ?? 'nuevo'}
+          inst={instrumento}
+          titular={sesion?.perfil === 'administrador_titular'}
+          onClose={() => setInstrumento(undefined)}
+          onCambio={() => setVersionInd((v) => v + 1)}
+        />
+      )}
+
+      {datos && <CajonDatos titular={sesion?.perfil === 'administrador_titular'} onClose={() => setDatos(false)} />}
+
+      {modo === 'seguimiento' && <CajonSeguimiento inicial={aperturaSeg} capas={capasTodas} pendientes={nPendientes} onCerrar={() => cambiarModo('mapa')} onColores={setColoresUnidad} onMunicipio={setUnidadResaltada} />}
 
       {rechazos && <RechazosPanel sesion={sesion} onClose={() => { setRechazos(false); contarRechazos(); }} onCambio={setNRechazos} />}
       {invitaciones && sesion?.perfil === 'administrador_titular' && <InvitacionesPanel sesion={sesion} onClose={() => setInvitaciones(false)} />}

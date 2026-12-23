@@ -1,21 +1,42 @@
 /*
  * Mapa en vivo de la portada (MapaHeroVivo.jsx). Ocupa todo el fondo de .portada__claro.
- * Relieve verde oscuro con vialidades y localidades en blanco; los colores del relieve van horneados en la imagen
- * (scripts/datos/09_hornear_relieve_hero.py). El tema oscuro de toda la portada está en styles/portada-oscura.css.
+ * Satélite atenuado + relieve del DEM, con vialidades y localidades claras. Sin satélite, el relieve pizarra-verde va horneado en la imagen
+ * (scripts/datos/09b_relieve_neutro_hero.py, a partir de relieve.jpg que sale de 09_hornear_relieve_hero.py). El tema oscuro de toda la portada está en styles/portada-oscura.css.
  */
 .mapa-hero {
-  --mapa-fondo: #1E2B34;                    /* debe coincidir con BG del script de horneado y con --pal-hero-fondo de la portada */
-  --mapa-tierra: #658673;                   /* tierra plana de contexto (México y vecinos); ≈ tono medio del relieve horneado */
-  --mapa-via: #FFFFFF;                      /* vialidades: blanco puro (la jerarquía va en grosor y opacidad) */
-  --mapa-via-sombra: rgba(10, 18, 14, 0.5); /* sombra suave que despega las vías del relieve */
+  --mapa-fondo: #0B1D29;                    /* debe coincidir con --pal-hero-fondo de la portada y con el fondo de 09b/09c */
+  --mapa-tierra: #2C4431;                   /* tierra plana de contexto (México y vecinos); ≈ tono medio del relieve horneado */
+  --mapa-via: rgba(255, 255, 255, 0.88);    /* vialidades: casi blanco (la jerarquía va en grosor y opacidad) */
+  --mapa-via-sombra: rgba(4, 12, 10, 0.6);  /* sombra suave que despega las vías del relieve */
   --mapa-luz: rgba(255, 255, 255, 0.95);
-  --mapa-halo: rgba(255, 255, 255, 0.22);   /* resplandor gaussiano de las localidades */
+  --mapa-halo: rgba(255, 255, 255, 0.24);   /* resplandor gaussiano de las localidades */
 
   position: absolute; inset: 0; z-index: 0; overflow: hidden;
 }
 .mapa-hero .mapa-hero__lienzo { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; }
 .mapa-hero--listo .mapa-hero__lienzo { opacity: 1; }
-.mapa-hero .street-lines-background { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Respaldo sin WebGL2: la misma vista, fija (script scripts/datos/12_hornear_hero_estatico.mjs). Tres anchos; el fondo ya es el del mar. */
+.mapa-hero .mapa-hero__estatico {
+  position: absolute; inset: 0;
+  background: var(--mapa-fondo) url('/sesim/hero/hero-estatico-movil.webp') center top / cover no-repeat;
+}
+@media (min-width: 761px) { .mapa-hero .mapa-hero__estatico { background-image: url('/sesim/hero/hero-estatico-medio.webp'); background-position: center; } }
+@media (min-width: 1281px) { .mapa-hero .mapa-hero__estatico { background-image: url('/sesim/hero/hero-estatico-amplio.webp'); } }
+/* Con animación: el fondo es la vista SIN red vial y el lienzo (animarEstatico.js) la enciende desde las localidades; el lienzo se recorta igual que el fondo. */
+.mapa-hero .mapa-hero__estatico--anima { background-image: url('/sesim/hero/hero-estatico-movil-base.webp'); }
+@media (min-width: 761px) { .mapa-hero .mapa-hero__estatico--anima { background-image: url('/sesim/hero/hero-estatico-medio-base.webp'); } }
+@media (min-width: 1281px) { .mapa-hero .mapa-hero__estatico--anima { background-image: url('/sesim/hero/hero-estatico-amplio-base.webp'); } }
+/* Elemento del tamaño de la imagen horneada (lo coloca animarEstatico.js como `cover`); dentro: satélite (satelite.js) y la capa RGBA encima. */
+.mapa-hero .mapa-hero__estatico-vista { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.mapa-hero .mapa-hero__estatico-capa { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.mapa-hero .mapa-hero__sat { position: absolute; inset: 0; overflow: hidden; }
+.mapa-hero .mapa-hero__sat-plano { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.mapa-hero .mapa-hero__sat-mosaico { position: absolute; width: 257px; height: 257px; max-width: none; opacity: 0; transition: opacity 0.6s ease; user-select: none; pointer-events: none; }
+/* Crédito de las fuentes cuando se muestra la imagen fija (en el mapa en vivo lo pone el control de atribución de MapLibre). */
+.mapa-hero__credito {
+  position: absolute; left: 12px; right: 12px; bottom: 4px; z-index: 2; margin: 0; text-align: right; pointer-events: none;
+  font-size: 0.62rem; line-height: 1.2; color: var(--pal-texto); opacity: 0.55; text-shadow: 0 0 4px rgba(var(--pal-sombra-rgb), 0.9);
+}
 
 /* Velo: solo deja legible el título a la izquierda. Abajo NO hay degradado: el hero termina en corte limpio contra la banda de objetivos. */
 .mapa-hero__velo {
@@ -32,19 +53,26 @@
 .mapa-hero .maplibregl-ctrl-attrib:hover .maplibregl-ctrl-attrib-inner { display: block; }
 .mapa-hero .maplibregl-ctrl-attrib-button { background-color: transparent; }
 
-/* Cristal transparente de la sinopsis y las cifras sobre el mapa. */
+/* Cristal glaseado de la sinopsis y las cifras sobre el mapa: casi transparente, con desenfoque y un filo de luz (22-dic-2026, pedido de Rocío). */
 .portada .portada__intro {
-  background: linear-gradient(145deg, rgba(var(--pal-superficie-rgb), 0.5), rgba(var(--pal-superficie-rgb), 0.16));
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
-  border: 1px solid rgba(var(--pal-superficie-rgb), 0.65);
-  box-shadow: 0 18px 40px -26px rgba(var(--pal-sombra-rgb), 0.55), inset 0 1px 0 rgba(var(--pal-superficie-rgb), 0.8);
+  background: linear-gradient(145deg, rgba(var(--pal-superficie-rgb), 0.34), rgba(var(--pal-superficie-rgb), 0.08));
+  -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 40px -26px rgba(var(--pal-sombra-rgb), 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
-.portada .portada__intro p { color: var(--pal-texto); font-size: var(--t-cu); line-height: 1.55; }
+.portada .portada__intro p { color: var(--pal-texto); font-size: var(--t-cu); line-height: 1.55; text-shadow: 0 1px 6px rgba(var(--pal-sombra-rgb), 0.55); }
 .portada .kpi {
   padding: clamp(10px, 1.1vw, 14px);
-  background: linear-gradient(145deg, rgba(var(--pal-superficie-rgb), 0.64), rgba(var(--pal-superficie-rgb), 0.26));
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
-  border: 1px solid rgba(var(--pal-superficie-rgb), 0.7);
+  background: linear-gradient(145deg, rgba(var(--pal-superficie-rgb), 0.38), rgba(var(--pal-superficie-rgb), 0.1));
+  -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  text-shadow: 0 1px 6px rgba(var(--pal-sombra-rgb), 0.55);
+}
+/* Celular: el texto cae sobre más satélite; el cristal se carga un poco más para conservar el contraste (≥ 4.5:1 medido en píxeles). */
+@media (max-width: 760px) {
+  .portada .portada__intro { background: linear-gradient(145deg, rgba(var(--pal-superficie-rgb), 0.5), rgba(var(--pal-superficie-rgb), 0.24)); }
+  .portada .kpi { background: linear-gradient(145deg, rgba(var(--pal-superficie-rgb), 0.56), rgba(var(--pal-superficie-rgb), 0.3)); }
 }
 .portada .portada__pastilla--cifras {
   background: rgba(var(--pal-superficie-rgb), 0.5);
@@ -77,8 +105,22 @@
 .mapa-hero .mapa-hero__lienzo canvas { cursor: grab; }
 .mapa-hero .mapa-hero__lienzo canvas:active { cursor: grabbing; }
 .mapa-hero .maplibregl-cooperative-gesture-screen { z-index: 2; font-family: var(--font-body, inherit); font-size: var(--t-cu); }
+/* Controles en pantalla: acercar, alejar, girar e inclinar (además de los gestos). Abajo a la derecha; el botón de restablecer aparece al mover la vista. */
+.mapa-hero__controles {
+  position: absolute; right: clamp(16px, 2.5vw, 56px); bottom: 28px; z-index: 3;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: calc(100% - 32px);
+}
+/* Celular: el texto y las cifras cubren la parte baja del mapa; los controles van arriba, en el tramo de mapa que queda libre (bajo el índice de secciones). */
+@media (max-width: 760px) { .mapa-hero__controles { top: 68px; bottom: auto; } }
+.mapa-hero__boton {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; cursor: pointer;
+  color: var(--pal-titulo); background: rgba(var(--pal-superficie-rgb), 0.92); border: 1px solid var(--pal-linea); border-radius: 999px;
+  box-shadow: 0 8px 20px -12px rgba(var(--pal-sombra-rgb), 0.6);
+}
+.mapa-hero__boton:hover { border-color: var(--pal-realce); }
+.mapa-hero__boton:focus-visible { outline: 3px solid var(--oro, var(--pal-realce)); outline-offset: 2px; }
 .mapa-hero__reiniciar {
-  position: absolute; right: clamp(16px, 2.5vw, 56px); bottom: 28px; z-index: 3; cursor: pointer;
+  position: static; cursor: pointer;
   padding: 8px 16px; border-radius: 999px; font: inherit; font-size: var(--t-de); font-weight: 600;
   color: var(--pal-titulo); background: rgba(var(--pal-superficie-rgb), 0.92); border: 1px solid var(--pal-linea);
   box-shadow: 0 8px 20px -12px rgba(var(--pal-sombra-rgb), 0.6);

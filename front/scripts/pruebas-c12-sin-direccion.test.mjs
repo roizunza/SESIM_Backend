@@ -2,9 +2,9 @@
 // Ejecutar: node --experimental-strip-types --import ./scripts/registrar-ts.mjs --test scripts/pruebas-c12-sin-direccion.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { fnSemaforo, COLORES_SEMAFORO } from '../src/lib/sesim/semaforo.js';
 import { resumenIndicador, valoresPorMunicipio } from '../src/lib/sesim/tablero.js';
+import { ORDEN_ESTADOS, ESTADOS } from '../src/lib/sesim/lecturaSemaforo.js';
 
 const sinMeta = { linea_base: 50, valor_meta: null, anio_linea_base: 2024 };
 const VACIAS = [undefined, null, '', 'Ninguna'];
@@ -64,19 +64,12 @@ test('toda salida posible tiene color', () => {
   for (const s of salidas) assert.match(COLORES_SEMAFORO[s] ?? '', /^#[0-9A-F]{6}$/i, `sin color para «${s}»`);
 });
 
-test('las listas de estados de las pantallas incluyen «sin dirección» (si no, se pierde en leyendas y conteos)', () => {
-  const lee = (ruta) => readFileSync(new URL(ruta, import.meta.url), 'utf8');
-  const listas = [
-    ['../src/components/tablero/MapCanvas.jsx', /const ESTADOS_LEYENDA = \[[^\]]*\]/],
-    ['../src/components/tablero/ResumenEjecutivo.jsx', /const ORDEN_SEMAFORO = \[[^\]]*\]/],
-    ['../src/components/perfiles/administradora/TableroTerritorial.jsx', /const ORDEN = \[[^\]]*\]/],
-  ];
-  for (const [ruta, re] of listas) {
-    const m = lee(ruta).match(re);
-    assert.ok(m, `no se encontró la lista en ${ruta}`);
-    assert.ok(m[0].includes("'sin dirección'"), `falta «sin dirección» en ${ruta}`);
-  }
-  assert.match(lee('../src/components/perfiles/administradora/TableroTerritorial.jsx'), /'sin dirección': 'Sin dirección'/);
+test('la lista de estados de las pantallas y sus rótulos incluyen «sin dirección» (si no, se pierde en leyendas y conteos)', () => {
+  // Antes se leían MapCanvas.jsx, ResumenEjecutivo.jsx y TableroTerritorial.jsx (retirados con la Lista A de huérfanos, 22-dic-2026).
+  // La lista y los rótulos vivos de las pantallas están en lecturaSemaforo.js.
+  assert.ok(ORDEN_ESTADOS.includes('sin dirección'), 'falta «sin dirección» en ORDEN_ESTADOS');
+  assert.equal(ESTADOS['sin dirección']?.rotulo, 'Sin dirección');
+  assert.equal(ESTADOS['sin dirección']?.colorea, false);
 });
 
 test('resumenIndicador: indicador sin tendencia → sin dirección, sin juicio de favorable', () => {

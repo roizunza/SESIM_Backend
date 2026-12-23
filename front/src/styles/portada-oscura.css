@@ -1,18 +1,18 @@
 /*
- * Portada oscura: el relieve del hero es verde oscuro (opción G de la maqueta), el resto de Inicio es claro.
+ * Portada oscura: el hero es pizarra oscura con tinte verde profundo sobre imagen satelital atenuada + relieve del DEM (opción 1 de la maqueta de paletas, 22-dic-2026), el resto de Inicio es claro.
  * En vez de reescribir cada regla, dentro de .portada__claro se reasignan las variables de la paleta: las reglas que ya usan
  * rgba(var(--pal-superficie-rgb), …), var(--pal-texto), etc. (vidrio.css, inicio-sistema.css, MapaHeroVivo.css) se vuelven oscuras
  * solas. Se importa DESPUÉS de inicio-sistema.css. La banda de objetivos de abajo (.portada__banda) queda fuera de este ámbito.
  */
 .inicio-page.inicio-page .portada__claro {
-  --pal-hero-fondo: #1E2B34;            /* = --mapa-fondo: el mismo verde del fondo del mapa */
-  --pal-superficie: #1E2B34;
-  --pal-superficie-rgb: 30,43,52;
-  --pal-sombra-rgb: 8, 14, 11;
-  --pal-texto: #E9E4D8;
-  --pal-texto-2: #CFC9BA;
-  --pal-titulo: #F3EEE2;
-  --pal-linea: rgba(233, 228, 216, 0.2);
+  --pal-hero-fondo: #0B1D29;            /* = --mapa-fondo: el color del mar del mapa */
+  --pal-superficie: #102428;            /* vidrio: pizarra con tinte verde profundo (≈ color-mix(#1E2B34 55%, --pal-verde), oscurecido) */
+  --pal-superficie-rgb: 16,36,40;
+  --pal-sombra-rgb: 4, 12, 10;
+  --pal-texto: #EEF1EA;
+  --pal-texto-2: #D4DBD2;
+  --pal-titulo: #FFFFFF;
+  --pal-linea: rgba(238, 241, 234, 0.22);
   --pal-guinda-inst: var(--pal-beige);  /* iconos de las cifras: beige sobre verde oscuro */
   background-image: none;
   background-color: var(--pal-hero-fondo);

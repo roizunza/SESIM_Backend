@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { tablas, contenido } from './api';
-import { combinarOperacionLocal, useOperacion } from './operacion';
 
 /**
  * Hook: carga varias tablas del catálogo y devuelve `{ datos, error }`.
  * `datos` es null mientras carga; después `{ indicador: [...], ... }`.
- * Incluye lo publicado en la operación de este navegador (ver combinarOperacionLocal).
+ * Solo lo que llega del servidor: desde el 22-dic-2026 ya no se mezcla nada guardado en el navegador (operacion.js / localStorage),
+ * para que ninguna pantalla muestre mediciones o líneas base que no existen en la base.
  */
 export function useCatalogo(nombres) {
   const clave = nombres.join('|');
@@ -19,8 +19,7 @@ export function useCatalogo(nombres) {
       vivo = false;
     };
   }, [clave]);
-  const op = useOperacion();
-  return useMemo(() => ({ ...estado, datos: combinarOperacionLocal(estado.datos, op) }), [estado, op]);
+  return estado;
 }
 
 /** Hook: lee un archivo de contenido editorial → `{ datos, error }`. */

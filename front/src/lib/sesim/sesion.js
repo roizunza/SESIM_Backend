@@ -5,36 +5,22 @@
  * clave en minúsculas como identificador de código; `id_perfil` es la llave
  * real que tendrá `usuario.id_perfil`.
  *
- * Matriz de permisos = Tabla 3 del documento de arquitectura de datos v2.2:
- *
- *   Perfil                 Escribe en                                   Lee
- *   capturista             medicion_indicador (borrador),               catálogos, sus mediciones
- *                          evidencia_medicion
- *   administrador          catálogos Macro, indicador, capa,            todo
- *                          estado de medicion_indicador
- *   administrador_titular  lo mismo + invitacion; baja en usuario       todo
- *   auditor                solo hallazgos de auditoría                  todo, incluida bitácora
- *
  * La sesión es REAL (sin simulación): sale de un inicio de sesión contra GoTrue
- * y el perfil de `api.mi_perfil` (ver supabase.js). La autorización real la
- * hacen las políticas RLS del backend y, desde el Ciclo 8, `fn_transicion_estado`
- * (F10); esta matriz solo decide qué ve y qué botones muestra la interfaz.
+ * y el perfil de `api.mi_perfil` (ver supabase.js). El front NO guarda una matriz de
+ * permisos por perfil: la autorización real la hacen las políticas RLS y las funciones
+ * `api.fn_*` (`core.exigir_rol`) del backend; cada módulo del front solo decide qué muestra
+ * según `sesion.perfil` (por ejemplo `PERFILES_SEMAFORO`, `reglasMesa.js`).
  */
 import { useSyncExternalStore } from 'react';
+import { marcarEntrada, consumirEntrada } from './entradaSesion';
 import { backend } from './supabase';
+import { RUTAS } from '../rutas';
 
 export const PERFILES = {
   capturista: { id_perfil: 1, clave: 'capturista', nombre: 'Capturista' },
   auditor: { id_perfil: 2, clave: 'auditor', nombre: 'Auditor' },
   administrador: { id_perfil: 3, clave: 'administrador', nombre: 'Administrador' },
   administrador_titular: { id_perfil: 4, clave: 'administrador_titular', nombre: 'Administrador Titular' },
-};
-
-export const PERMISOS = {
-  capturista: { capturarMedicion: true, subirEvidencia: true, verTodasLasMediciones: false },
-  administrador: { validarMedicion: true, publicarMedicion: true, gestionarCapas: true, gestionarCatalogos: true, verTodasLasMediciones: true, verBitacora: true },
-  administrador_titular: { validarMedicion: true, publicarMedicion: true, gestionarCapas: true, gestionarCatalogos: true, verTodasLasMediciones: true, verBitacora: true, emitirInvitacion: true, darDeBaja: true },
-  auditor: { registrarHallazgo: true, verificarEvidencia: true, verTodasLasMediciones: true, verBitacora: true },
 };
 
 /** Normaliza nombres heredados (administradora, auditora). */
@@ -44,10 +30,6 @@ export function perfilCanonico(valor) {
   if (v === 'auditora') return 'auditor';
   if (v === 'titular' || v === 'administrador titular') return 'administrador_titular';
   return PERFILES[v] ? v : null;
-}
-
-export function puede(perfil, accion) {
-  return !!PERMISOS[perfilCanonico(perfil)]?.[accion];
 }
 
 const oyentes = new Set();
@@ -126,7 +108,9 @@ export const autenticar = (correo, password) => backend.autenticar(correo, passw
 
 /** Paso 2: activa la sesión ya validada (tras aceptar las políticas de uso). */
 export function activarSesion(candidata) {
+  salidaVoluntaria = false;
   backend.activar(candidata);
+  marcarEntrada(); // la guía de cada perfil se abre en cada inicio de sesión
   return actual;
 }
 
@@ -139,8 +123,27 @@ export async function descartarCandidata(candidata) {
   }
 }
 
+/**
+ * true entre que la persona cierra su sesión y la siguiente página del portal. Las guardas
+ * de las rutas internas lo leen para mandar a la portada (y no al inicio de sesión) a quien
+ * acaba de salir; quien pide una ruta interna sin haber tenido sesión sigue yendo a /admin.
+ */
+let salidaVoluntaria = false;
+
 export function cerrarSesion() {
+  salidaVoluntaria = true; // antes de avisar a las guardas: ellas deciden a dónde mandar
+  consumirEntrada();
   return backend.cerrarSesion();
+}
+
+/** A dónde mandan las guardas a quien no tiene sesión: portada si salió por su cuenta, inicio de sesión si no. */
+export function destinoSinSesion() {
+  return salidaVoluntaria ? RUTAS.inicio : RUTAS.acceso;
+}
+
+/** Se llama al llegar a cualquier página del portal: la salida voluntaria ya cumplió su efecto. */
+export function olvidarSalidaVoluntaria() {
+  salidaVoluntaria = false;
 }
 
 export function sesionActual() {
@@ -168,7 +171,10 @@ export function useSesion() {
   );
 }
 
-/** Acceso a los módulos institucionales (seguimiento de proyectos e indicadores): requiere sesión activa. */
+/** Perfiles que ven la semaforización (cajón del mapa, Ejecutiva, Técnica y la tabla de indicadores). El Capturista no (decisión de la Secretaría, 10-dic). */
+export const PERFILES_SEMAFORO = Object.freeze(['administrador', 'administrador_titular', 'auditor']);
+
+/** Acceso a los módulos institucionales (seguimiento de indicadores): requiere sesión activa. */
 export function useAccesoInstitucional() {
   return !!useSesion();
 }

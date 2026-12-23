@@ -255,3 +255,13 @@
 .admin-container--red .admin-login-card h1, .admin-container--red .admin-login-card p { text-shadow: 0 1px 2px rgba(0,0,0,.3); }
 @media (max-width: 520px) { .admin-container--red .admin-login-card { padding: 32px 22px 28px !important; } .admin-container--red .admin-login-title { font-size: 30px; } }
 .admin-container--red .admin-login-card .form-group label { color: #fff !important; font-size: 12px !important; letter-spacing: .1em !important; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+
+/* ---------- Menú de la cabecera alineado con la tarjeta de inicio de sesión ----------
+   En el resto del portal el menú se centra en el hueco entre los logos y el botón de acceso, que no es el
+   centro de la página (los logos son más anchos). Solo en /admin se centra en la página, igual que la tarjeta.
+   Los dos extremos reservan al menos su propio ancho, así que nada se encima en pantallas estrechas. */
+@media (min-width: 901px) {
+  .app-container--acceso .header--flotante .header__inner { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+  .app-container--acceso .header--flotante .header__logos { justify-self: start; }
+  .app-container--acceso .header--flotante .hd-user { justify-self: end; }
+}

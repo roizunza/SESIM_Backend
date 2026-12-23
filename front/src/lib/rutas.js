@@ -7,8 +7,10 @@ export const RUTAS = {
   seguimiento: '/seguimiento',
   indicadores: '/seguimiento/indicadores',
   tablero: '/seguimiento/tablero',
-  proyectos: '/seguimiento/proyectos',
+  tableroTecnico: '/seguimiento/tablero/tecnica',
   acceso: '/admin',
+  /** Mapa institucional (Administrador, Titular, Auditor, Capturista): el cajón «Seguimiento» vive aquí. */
+  mapaInstitucional: '/admin-visor',
 };
 
 export const SECCIONES_INICIO = { vision: 'vision', marco: 'marco-juridico' };
@@ -16,6 +18,8 @@ export const SECCIONES_INICIO = { vision: 'vision', marco: 'marco-juridico' };
 export const enlace = {
   fichaIndicador: (id) => `${RUTAS.indicadores}?indicador=${encodeURIComponent(id)}`,
   indicadoresDeInstrumento: (idInstrumento, relacion) => `${RUTAS.indicadores}?instrumento=${encodeURIComponent(idInstrumento)}${relacion ? `&relacion=${encodeURIComponent(relacion)}` : ''}`,
+  /** Abre el cajón «Seguimiento» del mapa (perfiles que lo tienen) ya parado en un indicador y, si se da, en un municipio. */
+  seguimientoEnMapa: (id, municipio = '') => `${RUTAS.mapaInstitucional}?seguimiento=${encodeURIComponent(id)}${municipio ? `&municipio=${encodeURIComponent(municipio)}` : ''}`,
   tableroDeIndicador: (id) => `${RUTAS.tablero}?ind=${encodeURIComponent(id)}`,
   fichaInstrumento: (id) => `${RUTAS.catalogo}?ficha=${encodeURIComponent(id)}`,
   capasDeIndicador: (id) => `${RUTAS.geovisor}?indicador=${encodeURIComponent(id)}`,

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import StreetLinesBackground from '../plataforma/StreetLinesBackground';
+import { Plus, Minus, RotateCcw, RotateCw, ChevronUp, ChevronDown } from 'lucide-react';
+import { animarEstatico } from './animarEstatico';
+import { SATELITE } from './satelite';
 import './MapaHeroVivo.css';
 
 /*
@@ -7,8 +9,8 @@ import './MapaHeroVivo.css';
  * en vista inclinada. Se puede explorar como un geovisor, pero no lo parece.
  *
  *  · MapLibre GL JS (código abierto; Mapbox GL exige token y licencia propia).
- *  · El relieve NO se calcula en el navegador: es una imagen (/sesim/hero/relieve.jpg) horneada una vez con
- *    scripts/datos/09_hornear_relieve_hero.py a partir del DEM MERIT: hillshade, curvas de nivel, hidrografía y fundido
+ *  · El relieve NO se calcula en el navegador: es una imagen (/sesim/hero/relieve-neutro.jpg) horneada una vez con
+ *    scripts/datos/09_hornear_relieve_hero.py (y repintada en gris frío con 09b_relieve_neutro_hero.py) a partir del DEM MERIT: hillshade, curvas de nivel, hidrografía y fundido
  *    hacia los estados vecinos (sin dibujar ningún límite). Está en Web Mercator, alineada con LIMITES.
  *  · Red vial real (/sesim/hero/red_vial_onda.json, scripts/datos/10_red_vial_onda.py): tramos con su categoría (a = primaria,
  *    b = secundaria, c = local) y el km de recorrido en que se enciende cada uno. La jerarquía se lee en grosor y opacidad
@@ -21,27 +23,47 @@ import './MapaHeroVivo.css';
  *  · Arrastrar mueve; clic derecho o Ctrl + arrastrar gira e inclina; Ctrl + rueda (o dos dedos en el celular) acerca, para no
  *    secuestrar el desplazamiento de la página. «Restablecer vista» vuelve a la vista inicial.
  *  · Vista inicial en VISTA. Para ajustarla: mover el mapa y escribir `sesimCamara()` en la consola.
- *  · Si la imagen no carga o no hay WebGL, se muestra el trazo de calles de respaldo.
+ *  · Si no hay WebGL2 o el mapa falla, se muestra una imagen fija de la misma vista (hero-estatico-*.webp).
  */
 const URL_RED = '/sesim/hero/red_vial_onda.json';
-const URL_RELIEVE = '/sesim/hero/relieve.jpg';
+const URL_RELIEVE = '/sesim/hero/relieve-neutro.jpg'; // gris frío (09b)
+const URL_RELIEVE_RESPALDO = '/sesim/hero/relieve.jpg'; // verde original: si la imagen gris no llega (p. ej. servidor de desarrollo que no ve archivos nuevos de public/), se usa esta
+// Satélite en vivo (Esri World Imagery, la misma fuente que ya usa el geovisor con esri-leaflet), atenuado en el navegador y con el relieve del DEM
+// encima (relieve-sombreado.webp, script 09c). Se limita al recuadro del relieve y a z ≤ 10 (más cerca solo se amplía). Si los mosaicos no llegan,
+// se queda el relieve gris frío de respaldo (relieve-neutro.jpg) y el sombreado no se enciende.
+const URL_SOMBREADO = '/sesim/hero/relieve-sombreado.webp';
+const URL_BORDE = '/sesim/hero/relieve-borde.webp'; // fundido del recuadro hacia el color del mar (siempre opaco: esconde el corte del satélite aunque el DEM sea muy transparente)
+const SOMBREADO_OPACIDAD = 0.15; // transparencia del DEM sobre el satélite: 1 = como la maqueta; menos = se ve más la imagen satelital (Rocío, 22-dic-2026)
+// SATELITE (Esri, saturación y brillo) vive en satelite.js: el mapa en vivo y la imagen fija sin WebGL2 usan los mismos valores.
 const URL_LOCALIDADES = '/sesim/hero/localidades.json';
 const URL_CONTEXTO = '/sesim/hero/contexto.json'; // tierra plana de México y vecinos (script 11): contexto bajo el relieve
+const URL_EXTERIOR = '/sesim/hero/exterior.json'; // lo que queda FUERA del recuadro (mar y tierra plana), dibujado encima del satélite (script 11b): MapLibre dibuja los mosaicos completos y sin esto el satélite se pasa del recuadro y deja un corte diagonal
 // Recuadro de la imagen horneada (deben coincidir con L0, L1, A0, A1 de scripts/datos/09_hornear_relieve_hero.py).
 const LIMITES = { o: -93.25, e: -88.35, s: 17.0, n: 21.6 };
 const ESQUINAS = [[LIMITES.o, LIMITES.n], [LIMITES.e, LIMITES.n], [LIMITES.e, LIMITES.s], [LIMITES.o, LIMITES.s]]; // NO, NE, SE, SO
 
 // Vista inicial en perspectiva (c: [lon, lat], z: zoom, b: rumbo en grados, p: inclinación en grados).
-const VISTA = { c: [-90.7, 19.05], z: 7.0, b: -8, p: 55 };
-const VISTA_MOVIL = { c: [-90.75, 19.35], z: 6.1, b: -8, p: 42 };
+const VISTA = { c: [-90.7, 19.05], z: 7.5, b: -8, p: 55 }; // 7.5 = la vista que eligió Rocío (22-dic-2026): la v8 a 6.9 vista con el botón «Acercar» una vez (×1.5 ≈ +0.58 de zoom)
+const VISTA_MOVIL = { c: [-90.75, 19.35], z: 5.9, b: -8, p: 42 };
 // Deriva de la cámara: va y viene entre dos posiciones, muy despacio, hasta que la persona toma el mapa.
 const DERIVA = { periodo: 36, rumbo: 0, inclinacion: 0 }; // vista congelada (Ismael): sin deriva; // segundos para ir; grados que se suman a la vista
 
 // Jerarquía lumínica de la red vial: la federal manda; el resto es un rastro que se apaga.
-const VIAS = { a: { alfa: 1, ancho: [1.6, 2.6, 4.5] }, b: { alfa: 0.7, ancho: [0.8, 1.2, 2] }, c: { alfa: 0.38, ancho: [0.5, 0.7, 1.1] } };
+// El grosor marca la jerarquía: primaria (a) gruesa, secundaria (b) media, local (c) fina; el frente de la onda brilla con el mismo orden.
+const VIAS = {
+  // 22-dic-2026: líneas ≈ 25 % más delgadas que en v7 (pedido de Rocío)
+  a: { alfa: 1, ancho: [1.65, 2.85, 4.9], frente: [3.75, 5.6, 9] },
+  b: { alfa: 0.8, ancho: [0.7, 1.15, 1.95], frente: [2.6, 3.75, 6] },
+  c: { alfa: 0.5, ancho: [0.3, 0.45, 0.7], frente: [1.5, 2.25, 3.4] },
+};
 
 // Encendido de la red: una sola vez. Dura `duracion` s; cada tramo brilla un momento (calor) antes de quedar fijo.
 const ONDA = { duracion: 12, retardo: 0.5, fps: 30, calor: [0.45, 1.0] }; // segundos tras encenderse en que el tramo brilla a 100 % y a 50 %
+
+// Controles en pantalla (además de los gestos): acercar/alejar, girar e inclinar la cámara. Valores de cada clic.
+const PASOS = { zoom: 0.8, giro: 30, inclinacion: 10, inclinacionMax: 75, alejar: 1.0 };
+// Respaldo sin WebGL2: acercar la imagen fija (1 = vista completa) y desplazarla; no hay giro ni inclinación porque la imagen es un fotograma.
+const FIJA = { max: 3, paso: 0.5 };
 
 const TEXTOS = {
   'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + rueda del ratón para acercar el mapa',
@@ -72,6 +94,18 @@ function resolverColores(raiz) {
   return salida;
 }
 
+/** ¿Puede este navegador crear un contexto WebGL2? (lo exige MapLibre 6). Se libera de inmediato. */
+function hayWebGL2() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const MapaHeroVivo = () => {
   const lienzo = useRef(null);
   const mapaRef = useRef(null);
@@ -79,6 +113,13 @@ const MapaHeroVivo = () => {
   const derivaRef = useRef({ activa: true, t0: 0 });
   const [estado, setEstado] = useState('cargando'); // cargando | listo | falla
   const [movido, setMovido] = useState(false);
+  const estatico = useRef(null);
+  const vistaFija = useRef({ s: 1, x: 0, y: 0 });
+  // Sin WebGL2 la imagen fija lleva el satélite de Esri (mosaicos <img> con matrix3d) y se anima (salvo «reducir movimiento»); si sus datos no cargan,
+  // queda la imagen fija de siempre (sin satélite). `animarFija` solo dice si hay animación; `capasOk` pasa a false si falló lo anterior.
+  const animarFija = useRef(!window.matchMedia('(prefers-reduced-motion: reduce)').matches).current;
+  const [capasOk, setCapasOk] = useState(true);
+  const [conSatelite, setConSatelite] = useState(false);
 
   useEffect(() => {
     const raiz = lienzo.current;
@@ -91,14 +132,22 @@ const MapaHeroVivo = () => {
 
     (async () => {
       try {
+        // Sin WebGL2 (aceleración gráfica apagada, controlador viejo, escritorio remoto, VM…) MapLibre no puede dibujar: se muestra la imagen fija del hero
+        // (public/sesim/hero/hero-estatico-*.webp, script 12) y ni siquiera se descarga la librería del mapa.
+        if (!hayWebGL2()) {
+          console.warn('[SESIM] Este navegador no tiene WebGL2; se muestra la imagen fija de la portada.');
+          if (vivo) setEstado('falla');
+          return;
+        }
         const vacio = { type: 'FeatureCollection', features: [] };
-        const [maplibregl, { default: urlTrabajador }, , red, localidades, contexto] = await Promise.all([
+        const [maplibregl, { default: urlTrabajador }, , red, localidades, contexto, exterior] = await Promise.all([
           import('maplibre-gl'),
           import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
           import('maplibre-gl/dist/maplibre-gl.css'),
           fetch(URL_RED).then((r) => r.json()),
           fetch(URL_LOCALIDADES).then((r) => r.json()).catch(() => vacio),
           fetch(URL_CONTEXTO).then((r) => r.json()).catch(() => vacio),
+          fetch(URL_EXTERIOR).then((r) => r.json()).catch(() => vacio),
         ]);
         if (!vivo) return;
         maplibregl.setWorkerUrl(urlTrabajador); // Vite sirve el worker como archivo aparte
@@ -123,11 +172,11 @@ const MapaHeroVivo = () => {
         mapa = new maplibregl.Map({
           container: raiz,
           attributionControl: { compact: true, customAttribution: ['Relieve: MERIT DEM', 'Hidrografía © colaboradores de OpenStreetMap'] },
-          maxPitch: v.p, // la vista inicial es el máximo de inclinación
-          minZoom: v.z, // no se puede alejar más que la vista inicial; sí acercar y volver a ella
+          maxPitch: PASOS.inclinacionMax, // se puede inclinar más que la vista inicial (y aplanar hasta 0)
+          minZoom: v.z - PASOS.alejar, // se puede alejar un poco más que la vista inicial y acercar hasta maxZoom
           
           maxZoom: 11,
-          maxBounds: [[-94.5, 16.2], [-87.5, 22.2]],
+          maxBounds: [[-101, 11], [-80, 28]], // más amplio que el recuadro: si fuera justo, MapLibre sube el zoom mínimo hasta que el recuadro llene la pantalla y la vista no se puede alejar
           fadeDuration: 0,
           pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5), // la portada no necesita nitidez de retina
           canvasContextAttributes: { antialias: false },
@@ -142,7 +191,11 @@ const MapaHeroVivo = () => {
             state: { todas: { default: false } },
             sources: {
               contexto: { type: 'geojson', data: contexto },
+              exterior: { type: 'geojson', data: exterior },
               relieve: { type: 'image', url: URL_RELIEVE, coordinates: ESQUINAS },
+              satelite: { type: 'raster', tiles: SATELITE.teselas, tileSize: 256, maxzoom: SATELITE.maxzoom, bounds: [LIMITES.o, LIMITES.s, LIMITES.e, LIMITES.n], attribution: SATELITE.atribucion },
+              sombreado: { type: 'image', url: URL_SOMBREADO, coordinates: ESQUINAS },
+              borde: { type: 'image', url: URL_BORDE, coordinates: ESQUINAS },
               red: { type: 'geojson', data: red },
               localidades: { type: 'geojson', data: localidades },
             },
@@ -150,10 +203,15 @@ const MapaHeroVivo = () => {
               { id: 'fondo', type: 'background', paint: { 'background-color': c['mapa-fondo'] } },
               { id: 'contexto', type: 'fill', source: 'contexto', paint: { 'fill-color': c['mapa-tierra'], 'fill-antialias': true } },
               { id: 'relieve', type: 'raster', source: 'relieve', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } },
+              { id: 'satelite', type: 'raster', source: 'satelite', paint: { 'raster-fade-duration': 0, 'raster-saturation': SATELITE.saturacion, 'raster-brightness-max': SATELITE.brillo } },
+              { id: 'sombreado', type: 'raster', source: 'sombreado', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear', 'raster-opacity': 0 } },
+              { id: 'borde', type: 'raster', source: 'borde', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear', 'raster-opacity': 1 } }, // siempre encendido: también funde el borde del relieve cuando no llega el satélite
+              { id: 'exterior-mar', type: 'fill', source: 'exterior', filter: ['==', ['get', 'k'], 'mar'], paint: { 'fill-color': c['mapa-fondo'] } },
+              { id: 'exterior-tierra', type: 'fill', source: 'exterior', filter: ['==', ['get', 'k'], 'tierra'], paint: { 'fill-color': c['mapa-tierra'] } },
               // Sombra suave bajo las dos primeras jerarquías: las despega del relieve. Solo donde ya se encendió la red.
               lineaVia('via-sombra', null, { 'line-color': c['mapa-via-sombra'], 'line-translate': [0, 2], 'line-blur': 2, 'line-width': zoomAncho([3, 4.5, 7]), 'line-opacity': siEncendido(1) }, ['in', ['get', 'c'], ['literal', ['a', 'b']]]),
-              // Resplandor del frente de la onda: solo los tramos recién encendidos.
-              lineaVia('via-frente', null, { 'line-color': c['mapa-halo'], 'line-blur': 4, 'line-width': zoomAncho([4, 6, 10]), 'line-opacity': calor }, ['has', 'c']),
+              // Resplandor del frente de la onda: solo los tramos recién encendidos; más ancho en las primarias, fino en las locales.
+              ...['c', 'b', 'a'].map((k) => lineaVia(`via-frente-${k}`, k, { 'line-color': c['mapa-halo'], 'line-blur': 3, 'line-width': zoomAncho(VIAS[k].frente), 'line-opacity': calor })),
               lineaVia('via-c', 'c', { 'line-color': c['mapa-via'], 'line-opacity': siEncendido(VIAS.c.alfa), 'line-width': zoomAncho(VIAS.c.ancho) }),
               lineaVia('via-b', 'b', { 'line-color': c['mapa-via'], 'line-opacity': siEncendido(VIAS.b.alfa), 'line-width': zoomAncho(VIAS.b.ancho) }),
               lineaVia('via-a', 'a', { 'line-color': c['mapa-via'], 'line-opacity': siEncendido(VIAS.a.alfa), 'line-width': zoomAncho(VIAS.a.ancho) }),
@@ -166,6 +224,7 @@ const MapaHeroVivo = () => {
           },
         });
         mapaRef.current = mapa;
+        if (import.meta.env.DEV || import.meta.env.VITE_HORNEAR) window.sesimMapa = mapa; // solo para hornear las imágenes fijas (script 12)
         mapa.getCanvas().setAttribute('tabindex', '-1'); // el mapa es de exploración con ratón o tacto; el teclado sigue el orden de la página
         window.sesimCamara = () => {
           const m = mapa;
@@ -176,9 +235,25 @@ const MapaHeroVivo = () => {
           return texto;
         };
 
-        // Respaldo: si la imagen del relieve no llega o WebGL falla, vuelve el trazo de calles.
-        mapa.on('error', (e) => { console.warn('[SESIM mapa]', e.sourceId, e.error?.message); if (vivo && e.sourceId === 'relieve') setEstado('falla'); });
+        // Respaldo: si el relieve no llega ni en su versión verde, se muestra la imagen fija.
+        // Primer fallo del relieve gris: se cambia al relieve verde original y el mapa sigue vivo; solo si también falla ese, se muestra la imagen fija.
+        let relieveDeRespaldo = false;
+        mapa.on('error', (e) => {
+          console.warn('[SESIM mapa]', e.sourceId, e.error?.message);
+          if (!vivo || e.sourceId !== 'relieve') return;
+          if (relieveDeRespaldo) { setEstado('falla'); return; }
+          relieveDeRespaldo = true;
+          console.warn('[SESIM mapa] no cargó', URL_RELIEVE, '→ se usa', URL_RELIEVE_RESPALDO);
+          try { mapa.getSource('relieve').updateImage({ url: URL_RELIEVE_RESPALDO, coordinates: ESQUINAS }); } catch { setEstado('falla'); }
+        });
         mapa.on('load', () => { if (vivo) setEstado('listo'); });
+        // El sombreado del DEM solo se enciende cuando ya llegó al menos un mosaico del satélite (si no, el relieve gris de respaldo ya trae su sombreado).
+        let satelitalListo = false;
+        mapa.on('data', (e) => {
+          if (satelitalListo || !vivo || e.sourceId !== 'satelite' || !e.tile) return;
+          satelitalListo = true;
+          mapa.setPaintProperty('sombreado', 'raster-opacity', SOMBREADO_OPACIDAD);
+        });
         // Solo cuenta como «movido» lo que hace la persona (los movimientos del código no traen evento original).
         mapa.on('movestart', (e) => {
           if (!vivo || !e.originalEvent) return;
@@ -238,7 +313,7 @@ const MapaHeroVivo = () => {
         alRedimensionar = () => mapa?.resize();
         window.addEventListener('resize', alRedimensionar);
       } catch (error) {
-        console.warn('[SESIM] Mapa de portada no disponible; se usa el trazo de calles.', error);
+        console.warn('[SESIM] Mapa de portada no disponible; se usa la imagen fija.', error);
         if (vivo) setEstado('falla');
       }
     })();
@@ -249,12 +324,72 @@ const MapaHeroVivo = () => {
       observador?.disconnect();
       if (alRedimensionar) window.removeEventListener('resize', alRedimensionar);
       delete window.sesimCamara;
+      delete window.sesimMapa;
       mapa?.remove();
       mapaRef.current = null;
     };
   }, []);
 
+  useEffect(() => {
+    if (estado !== 'falla' || !estatico.current) return undefined;
+    return animarEstatico(estatico.current, { animar: animarFija, alFallar: () => setCapasOk(false), alSatelite: () => setConSatelite(true) });
+  }, [estado, animarFija]);
+
+  // ── Imagen fija (sin WebGL2): arrastrar con el ratón, Ctrl + rueda y botones acercan y desplazan la imagen (transformación CSS).
+  const aplicarFija = (suave) => {
+    const el = estatico.current;
+    if (!el) return;
+    const v = vistaFija.current;
+    v.s = Math.min(FIJA.max, Math.max(1, v.s));
+    const lx = ((v.s - 1) * el.clientWidth) / 2, ly = ((v.s - 1) * el.clientHeight) / 2;
+    v.x = Math.min(lx, Math.max(-lx, v.x)); v.y = Math.min(ly, Math.max(-ly, v.y));
+    el.style.transition = suave ? 'transform 0.25s ease' : 'none';
+    el.style.transform = v.s === 1 && v.x === 0 && v.y === 0 ? '' : `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
+    el.style.cursor = v.s > 1 ? 'grab' : '';
+    setMovido(v.s !== 1 || v.x !== 0 || v.y !== 0);
+  };
+  useEffect(() => {
+    const el = estatico.current;
+    if (estado !== 'falla' || !el) return undefined;
+    let arrastre = null;
+    const abajo = (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0 || vistaFija.current.s === 1) return; // el tacto sigue desplazando la página
+      arrastre = { x: e.clientX, y: e.clientY, vx: vistaFija.current.x, vy: vistaFija.current.y };
+      el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing';
+    };
+    const mueve = (e) => {
+      if (!arrastre) return;
+      vistaFija.current.x = arrastre.vx + (e.clientX - arrastre.x); vistaFija.current.y = arrastre.vy + (e.clientY - arrastre.y);
+      aplicarFija(false);
+    };
+    const arriba = () => { if (!arrastre) return; arrastre = null; el.style.cursor = vistaFija.current.s > 1 ? 'grab' : ''; };
+    const rueda = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return; // sin Ctrl la rueda sigue desplazando la página
+      e.preventDefault();
+      vistaFija.current.s *= e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      aplicarFija(false);
+    };
+    el.addEventListener('pointerdown', abajo); el.addEventListener('pointermove', mueve);
+    el.addEventListener('pointerup', arriba); el.addEventListener('pointercancel', arriba);
+    el.addEventListener('wheel', rueda, { passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', abajo); el.removeEventListener('pointermove', mueve);
+      el.removeEventListener('pointerup', arriba); el.removeEventListener('pointercancel', arriba);
+      el.removeEventListener('wheel', rueda);
+    };
+  }, [estado]);
+
+  const tomarMapa = () => { derivaRef.current.activa = false; setMovido(true); };
+  const acercar = (dir) => {
+    if (estado === 'falla') { vistaFija.current.s += dir * FIJA.paso; aplicarFija(true); return; }
+    const m = mapaRef.current; if (!m) return;
+    tomarMapa(); m.easeTo({ zoom: m.getZoom() + dir * PASOS.zoom, duration: 350 });
+  };
+  const girar = (dir) => { const m = mapaRef.current; if (!m) return; tomarMapa(); m.easeTo({ bearing: m.getBearing() + dir * PASOS.giro, duration: 450 }); };
+  const inclinar = (dir) => { const m = mapaRef.current; if (!m) return; tomarMapa(); m.easeTo({ pitch: Math.min(PASOS.inclinacionMax, Math.max(0, m.getPitch() + dir * PASOS.inclinacion)), duration: 450 }); };
+
   const restablecer = () => {
+    if (estado === 'falla') { vistaFija.current = { s: 1, x: 0, y: 0 }; aplicarFija(true); return; }
     mapaRef.current?.easeTo({ ...vistaRef.current, duration: 900 });
     derivaRef.current = { activa: true, t0: performance.now() + 1000 };
     setMovido(false);
@@ -263,11 +398,26 @@ const MapaHeroVivo = () => {
   return (
     <div className={`mapa-hero mapa-hero--${estado}`}>
       {estado === 'falla'
-        ? <div aria-hidden="true"><StreetLinesBackground factorZoom={1.12} colorBase={[233, 228, 216]} colorPulso={[255, 255, 255]} alphaBase={0.3} grosor={1.25} /></div>
+        ? <div ref={estatico} className={`mapa-hero__estatico${animarFija && capasOk ? ' mapa-hero__estatico--anima' : ''}`} role="img" aria-label="Relieve de Campeche con su red carretera y sus localidades (imagen fija)" />
         : <div ref={lienzo} className="mapa-hero__lienzo" role="img" aria-label="Relieve de Campeche con su red carretera y sus localidades. Se puede mover con el ratón; con Ctrl y la rueda se acerca." />}
       <div className="mapa-hero__velo" aria-hidden="true" />
-      {estado === 'listo' && movido && (
-        <button type="button" className="mapa-hero__reiniciar" onClick={restablecer}>Restablecer vista</button>
+      {estado === 'falla' && (
+        <p className="mapa-hero__credito">Relieve: MERIT DEM | Hidrografía © colaboradores de OpenStreetMap{conSatelite ? ` | ${SATELITE.atribucion}` : ''}</p>
+      )}
+      {(estado === 'listo' || estado === 'falla') && (
+        <div className="mapa-hero__controles" role="group" aria-label="Controles del mapa">
+          <button type="button" className="mapa-hero__boton" onClick={() => acercar(1)} aria-label="Acercar" title="Acercar"><Plus size={18} aria-hidden="true" /></button>
+          <button type="button" className="mapa-hero__boton" onClick={() => acercar(-1)} aria-label="Alejar" title="Alejar"><Minus size={18} aria-hidden="true" /></button>
+          {estado === 'listo' && (
+            <>
+              <button type="button" className="mapa-hero__boton" onClick={() => girar(-1)} aria-label="Girar la cámara a la izquierda" title="Girar a la izquierda"><RotateCcw size={18} aria-hidden="true" /></button>
+              <button type="button" className="mapa-hero__boton" onClick={() => girar(1)} aria-label="Girar la cámara a la derecha" title="Girar a la derecha"><RotateCw size={18} aria-hidden="true" /></button>
+              <button type="button" className="mapa-hero__boton" onClick={() => inclinar(1)} aria-label="Inclinar la cámara más" title="Inclinar más"><ChevronUp size={18} aria-hidden="true" /></button>
+              <button type="button" className="mapa-hero__boton" onClick={() => inclinar(-1)} aria-label="Inclinar la cámara menos" title="Inclinar menos"><ChevronDown size={18} aria-hidden="true" /></button>
+            </>
+          )}
+          {movido && <button type="button" className="mapa-hero__reiniciar" onClick={restablecer}>Restablecer vista</button>}
+        </div>
       )}
     </div>
   );

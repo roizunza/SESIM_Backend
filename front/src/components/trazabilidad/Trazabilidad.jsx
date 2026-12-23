@@ -2,10 +2,12 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, History, Search, Layers, FileText, ChartColumn, Globe2, Lock, FilePlus2, Send, ShieldCheck, CornerUpLeft, Trash2,
-  RefreshCw, PencilLine, Link2, Check, Quote, ArrowRight, Route, Loader2,
+  RefreshCw, PencilLine, Link2, Check, Quote, ArrowRight, Route, Loader2, FileDown,
 } from 'lucide-react';
 import { useSesion } from '../../lib/sesim/sesion';
 import { fechaCorta } from '../perfiles/comun/formato';
+import { reporteR2 } from '../perfiles/auditora/reportesAuditor';
+import { descargarReporte } from '../../lib/sesim/reportes';
 import { cargarTrazabilidad, estadoDe, recorridoDe, vinculosDe, ESTACIONES } from './datos';
 import '../perfiles/capturista/MiHistorial.css';
 import '../perfiles/administradora/BitacoraAdmin.css';
@@ -108,6 +110,8 @@ export default function Trazabilidad() {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [verMenores, setVerMenores] = useState(true);
+  const [exportando, setExportando] = useState('');
+  const [avisoExp, setAvisoExp] = useState(null);
   const tipo = TIPOS.some((t) => t.id === params.get('tipo')) ? params.get('tipo') : 'capa';
   const id = params.get('id');
 
@@ -116,6 +120,17 @@ export default function Trazabilidad() {
     cargarTrazabilidad().then((r) => { if (vivo) setD(r); }).catch((e) => { if (vivo) setError(e.message); });
     return () => { vivo = false; };
   }, []);
+
+  // Auditor: Expediente (R2) del elemento elegido. Vuelve a leer del servidor para que el archivo y su fecha coincidan; no se escribe nada.
+  const exportarExpediente = async (formato) => {
+    setAvisoExp(null); setExportando(formato);
+    try {
+      const fresco = await cargarTrazabilidad();
+      const rep = await reporteR2({ tipo, id, d: fresco, sesion });
+      await descargarReporte(rep, formato);
+      setAvisoExp({ ok: true, texto: `R2 · ${formato.toUpperCase()} descargado: ${rep.n} ${rep.n === 1 ? 'fila' : 'filas'}. Huella SHA-256 ${rep.huella.slice(0, 16)}…${rep.avisos.length ? ` Aviso: ${rep.avisos[0]}` : ''}` });
+    } catch (e) { setAvisoExp({ ok: false, texto: `No se pudo generar el expediente: ${e.message}` }); } finally { setExportando(''); }
+  };
 
   const elementos = useMemo(() => {
     if (!d) return [];
@@ -207,6 +222,17 @@ export default function Trazabilidad() {
                   <div><dt>Pasos registrados</dt><dd>{principales.length}</dd></div>
                   <div><dt>Última actividad</dt><dd className="trz-kpis__fecha">{ultimo ? new Date(ultimo).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</dd></div>
                 </dl>
+                {sesion?.perfil === 'auditor' && (
+                  <div className="trz-exp" role="group" aria-label="Expediente del elemento">
+                    <span className="trz-exp__tit">Expediente (R2)</span>
+                    {['pdf', 'csv'].map((f) => (
+                      <button key={f} type="button" className="trz-exp__btn" onClick={() => exportarExpediente(f)} disabled={!!exportando} aria-label={`Expediente en ${f.toUpperCase()}`}>
+                        {exportando === f ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <FileDown size={14} aria-hidden="true" />} {f.toUpperCase()}
+                      </button>
+                    ))}
+                    {avisoExp && <p className={`trz-exp__aviso${avisoExp.ok ? '' : ' trz-exp__aviso--error'}`} role={avisoExp.ok ? 'status' : 'alert'} data-testid="trz-exp-aviso">{avisoExp.texto}</p>}
+                  </div>
+                )}
               </section>
 
               <section className="trz-carta">

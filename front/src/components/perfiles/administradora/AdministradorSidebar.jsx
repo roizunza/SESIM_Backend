@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  History, LogOut, PanelLeftOpen, PanelLeftClose, ShieldCheck, Library, ClipboardCheck, RefreshCw, Hourglass, BadgeCheck,
-  CornerUpLeft, KeyRound, ArrowRight, CircleHelp, FileText, ChartColumn, Route, Hourglass as Reloj,
+  History, LogOut, PanelLeftClose, ShieldCheck, Library, ClipboardCheck, RefreshCw, Hourglass, BadgeCheck,
+  CornerUpLeft, KeyRound, ArrowRight, CircleHelp, FileText, ChartColumn, Hourglass as Reloj, LayoutDashboard, Table2,
 } from 'lucide-react';
 import { cerrarSesion } from '../../../lib/sesim/sesion';
 import { backend } from '../../../lib/sesim/supabase';
@@ -10,14 +10,20 @@ import { Fila } from '../capturista/CapturistaSidebar';
 import '../capturista/Capturista.css';
 import PanelInstrumentos from './PanelInstrumentos';
 import PanelIndicadores from './PanelIndicadores';
+import { repartirBandeja } from './reglasMesa';
 import './AdminPerfil.css';
+import './AdminRiel.css';
 
 /**
  * Panel del Administrador y del Administrador Titular (mismo diseño que el del capturista, en la paleta verde).
- *  · «Por dictaminar»: lo que espera a la administración, de lo más urgente a lo menos:
- *      1) actualizaciones propuestas a capas vigentes, 2) capas nuevas en revisión, 3) capas validadas que faltan publicar.
- *  · «Catálogo»: todas las capas por sus tres categorías; se encienden en el mapa y desde cada una se abre su dictamen.
- *  · Solo el Titular: usuarios e invitaciones.
+ * Bloque 2: RIEL siempre visible (solo íconos con su nombre al pasar) + MESA DE TRABAJO que se despliega al lado con el objeto elegido.
+ *  · Arriba (trabajo): Por dictaminar · Capas del mapa · Instrumentos · Indicadores · Usuarios (solo el Titular).
+ *      «Por dictaminar» es la bandeja de hoy (capas, y para el Titular instrumentos e indicadores); en el Bloque 3 pasa a ser «Pendientes».
+ *      Instrumentos e Indicadores abren su lista en la mesa; Capas abre el catálogo del mapa; Usuarios abre su ventana.
+ *  · Abajo (transversal): Devoluciones y plazos · Historial · Guía · Salir.
+ *  · Un clic en la entrada que ya está abierta pliega la mesa (queda solo el riel y el mapa completo).
+ *  · El detalle (la ficha del indicador, el dictamen de una capa) nunca se abre aquí: es el modal de la derecha, montado por el layout.
+ *  · Celular: el panel es un cajón con las entradas en una franja arriba y la mesa debajo.
  * Todo sale del servidor; el panel no guarda nada por su cuenta.
  */
 const GRUPOS = [
@@ -38,155 +44,175 @@ export function clasificarPendientes(capas) {
 
 export default function AdministradorSidebar({
   abierto, setAbierto, esMovil, sesion, catalogo, arbol, activas, onAlternarCapa, capasTodas = [],
-  nRechazos = 0, onDictaminar, onRechazos, onInvitaciones, onGuia, onAbrirCapas,
+  nRechazos = 0, onDictaminar, onRechazos, onInvitaciones, onGuia, onAbrirCapas, capasAbiertas = false, seguimientoAbierto = false, onSeguimiento, datosAbierto = false, onDatos, onAbrirIndicador, onAbrirInstrumento, versionInd = 0,
 }) {
   const navigate = useNavigate();
   const titular = sesion?.perfil === 'administrador_titular';
-  const [pestana, setPestana] = useState('dictaminar');
+  const [pestana, setPestana] = useState('dictaminar'); // objeto que muestra la mesa: 'dictaminar' | 'instrumentos' | 'indicadores'
   const pendientes = useMemo(() => clasificarPendientes(capasTodas), [capasTodas]);
   const [items, setItems] = useState({ instrumentos: [], indicadores: [] });
-  const [abrir, setAbrir] = useState(null); // { tipo: 'instrumento' | 'indicador', obj } abierto desde la bandeja
   const recargar = useCallback(() => {
     Promise.all([
       backend.leer('instrumento_origen', { query: 'select=*&order=id' }).catch(() => []),
       backend.leer('indicador', { query: 'select=*&order=id' }).catch(() => []),
     ]).then(([instrumentos, indicadores]) => setItems({ instrumentos, indicadores }));
   }, []);
-  useEffect(() => { recargar(); }, [recargar]);
-  const instRev = useMemo(() => items.instrumentos.filter((i) => i.estatus === 'revision' && i.activo !== false), [items]);
-  const instVal = useMemo(() => items.instrumentos.filter((i) => i.estatus === 'vigente_admin' && i.activo !== false), [items]);
-  const indPend = useMemo(() => items.indicadores.filter((i) => !i.estatus_aprobado && i.activo !== false), [items]);
+  useEffect(() => { recargar(); }, [recargar, versionInd]);
+  // Bloque 3: lo que exige la acción de este perfil cuenta en la insignia; lo demás va plegado en «En curso».
+  const bandeja = useMemo(() => repartirBandeja(items.instrumentos, items.indicadores, titular), [items, titular]);
+  const { enRevision: instRev, validados: instVal, indicadores: indPend } = bandeja.exige;
   const nCapas = pendientes.propuestas.length + pendientes.revision.length + pendientes.validadas.length;
-  // El Titular dictamina instrumentos e indicadores; al Administrador solo le cuentan las capas (lo suyo espera al Titular).
-  const nPend = nCapas + (titular ? instRev.length + instVal.length + indPend.length : 0);
-  const nEspera = instRev.length + instVal.length + indPend.length;
-  const abrirElemento = (tipo, obj) => { setAbrir({ tipo, obj }); setPestana(tipo === 'instrumento' ? 'instrumentos' : 'indicadores'); };
+  const nPend = nCapas + instRev.length + instVal.length + indPend.length;
+  const nEnCurso = Object.values(bandeja.enCurso).reduce((n, l) => n + l.length, 0);
+  const abrirElemento = (tipo, obj) => {
+    // Las fichas (indicador, instrumento) viven en el contenedor del perfil: se abren a la derecha, no dentro de la barra.
+    if (tipo === 'indicador') { onAbrirIndicador?.(obj); return; }
+    onAbrirInstrumento?.(obj);
+  };
   const salir = () => { cerrarSesion(); navigate('/'); };
+  // Elegir una entrada del riel: abre la mesa con ese objeto; si ya estaba abierta, en escritorio la pliega.
+  const elegirMesa = (id) => {
+    if (!esMovil && abierto && pestana === id) { setAbierto(false); return; }
+    setPestana(id); setAbierto(true);
+  };
   if (esMovil && !abierto) return null;
 
-  if (!esMovil && !abierto) {
-    return (
-      <aside className="cap-barra cap-barra--riel" aria-label="Panel de la administración (plegado)">
-        <span className="cap-insignia" aria-hidden="true"><ShieldCheck size={24} /></span>
-        <button type="button" className="cap-riel__btn cap-riel__btn--activo" onClick={() => { setPestana('dictaminar'); setAbierto(true); }} title={`Por dictaminar: ${nPend}`} aria-label={`Por dictaminar, ${nPend}`}>
-          <ClipboardCheck size={20} />{nPend > 0 && <span className="cap-riel__n">{nPend}</span>}
-        </button>
-        <button type="button" className="cap-riel__btn" onClick={onRechazos} title="Devoluciones y plazos" aria-label="Devoluciones y plazos"><CornerUpLeft size={20} />{nRechazos > 0 && <span className="cap-riel__n">{nRechazos}</span>}</button>
-        {titular && <button type="button" className="cap-riel__btn" onClick={() => navigate('/trazabilidad')} title="Trazabilidad" aria-label="Trazabilidad"><Route size={20} /></button>}
-        {titular && <button type="button" className="cap-riel__btn" onClick={onInvitaciones} title="Usuarios e invitaciones" aria-label="Usuarios e invitaciones"><KeyRound size={20} /></button>}
-        <button type="button" className="cap-riel__btn cap-toggle" onClick={() => setAbierto(true)} title="Abrir mi panel" aria-label="Abrir mi panel"><PanelLeftOpen size={20} /></button>
-        <div className="cap-pestanas cap-pestanas--riel">
-          <button type="button" className="cap-riel__btn" onClick={onAbrirCapas} title="Capas del mapa" aria-label="Capas del mapa"><Library size={20} /></button>
-          <button type="button" className="cap-riel__btn" onClick={() => { setPestana('instrumentos'); setAbierto(true); }} title="Instrumentos" aria-label="Instrumentos"><FileText size={20} /></button>
-          <button type="button" className="cap-riel__btn" onClick={() => { setPestana('indicadores'); setAbierto(true); }} title="Indicadores" aria-label="Indicadores"><ChartColumn size={20} /></button>
+  const MESAS = { dictaminar: { titulo: 'Por dictaminar', Icono: ClipboardCheck }, instrumentos: { titulo: 'Instrumentos', Icono: FileText }, indicadores: { titulo: 'Indicadores', Icono: ChartColumn } };
+  const mesaActiva = abierto ? pestana : null;
+  const botones = (
+    <>
+      <nav className="adm-riel__grupo" aria-label="Trabajo">
+        <BotonRiel Icono={ClipboardCheck} rotulo="Por dictaminar" n={nPend} activo={mesaActiva === 'dictaminar'} onClick={() => elegirMesa('dictaminar')} />
+        <BotonRiel Icono={Library} rotulo="Capas del mapa" activo={capasAbiertas} onClick={onAbrirCapas} />
+        <BotonRiel Icono={FileText} rotulo="Instrumentos" activo={mesaActiva === 'instrumentos'} onClick={() => elegirMesa('instrumentos')} />
+        <BotonRiel Icono={ChartColumn} rotulo="Indicadores" activo={mesaActiva === 'indicadores'} onClick={() => elegirMesa('indicadores')} />
+        {onSeguimiento && <BotonRiel Icono={LayoutDashboard} rotulo="Seguimiento" activo={seguimientoAbierto} onClick={onSeguimiento} />}
+        {onDatos && <BotonRiel Icono={Table2} rotulo="Datos (simulación)" activo={datosAbierto} onClick={onDatos} />}
+        {titular && <BotonRiel Icono={KeyRound} rotulo="Usuarios e invitaciones" onClick={onInvitaciones} />}
+      </nav>
+      <span className="cap-riel__sep" />
+      <nav className="adm-riel__grupo" aria-label="General">
+        <BotonRiel Icono={CornerUpLeft} rotulo="Devoluciones y plazos" n={nRechazos} onClick={onRechazos} />
+        <BotonRiel Icono={History} rotulo="Historial (bitácora)" extra="cap-bitacora" onClick={() => navigate('/bitacora')} />
+        {onGuia && <BotonRiel Icono={CircleHelp} rotulo="Guía" extra="cap-guia-btn" onClick={onGuia} />}
+        <BotonRiel Icono={LogOut} rotulo="Cerrar sesión" onClick={salir} />
+      </nav>
+    </>
+  );
+
+  const Mesa = MESAS[pestana];
+  const contenido = (
+    <>
+      {pestana === 'instrumentos' && <PanelInstrumentos titular={titular} onCambio={recargar} onAbrir={onAbrirInstrumento} recarga={versionInd} />}
+      {pestana === 'indicadores' && <PanelIndicadores titular={titular} onCambio={recargar} onAbrir={onAbrirIndicador} recarga={versionInd} />}
+      {pestana === 'dictaminar' && (
+        <div className="cap-mesa">
+          <p className="cap-ayuda">{titular ? 'Solo lo que exige tu decisión, de lo más urgente a lo menos: instrumentos, indicadores con todos sus datos y capas.' : 'Las capas que esperan tu dictamen. Instrumentos e indicadores los dictamina el Titular.'} Nada se aprueba solo: cada paso queda en la bitácora con tu nombre.</p>
+          {nPend === 0 && <p className="cap-vacio">No hay nada que exija tu dictamen. Cuando el equipo envíe una capa o un instrumento, o un indicador quede con todos sus datos, aparecerá aquí.</p>}
+          {titular && instRev.length > 0 && (
+            <section className="adm-grupo" aria-label="Instrumentos en revisión">
+              <h3 className="adm-grupo__tit">Instrumentos en revisión <span>{instRev.length}</span></h3>
+              <p className="adm-grupo__nota">Los subió la administración: valídalos o devuélvelos con el motivo.</p>
+              {instRev.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="En revisión" onClick={() => abrirElemento('instrumento', i)} />)}
+            </section>
+          )}
+          {titular && instVal.length > 0 && (
+            <section className="adm-grupo" aria-label="Instrumentos validados">
+              <h3 className="adm-grupo__tit">Instrumentos validados, falta publicar <span>{instVal.length}</span></h3>
+              <p className="adm-grupo__nota">Ya son de uso interno. Publícalos para que se vean en el sistema.</p>
+              {instVal.map((i) => <Fila key={i.id} Icono={BadgeCheck} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="Validado" onClick={() => abrirElemento('instrumento', i)} />)}
+            </section>
+          )}
+          {titular && indPend.length > 0 && (
+            <section className="adm-grupo" aria-label="Indicadores por aprobar">
+              <h3 className="adm-grupo__tit">Indicadores por aprobar <span>{indPend.length}</span></h3>
+              <p className="adm-grupo__nota">Los subió la administración. Aprobarlos los habilita para medirse y mostrarse.</p>
+              {indPend.map((i) => <Fila key={i.id} Icono={ChartColumn} tipo="Indicador" titulo={i.id} detalle={i.nombre} estado="Sin aprobar" onClick={() => abrirElemento('indicador', i)} />)}
+            </section>
+          )}
+          {GRUPOS.map(({ id, titulo, Icono, nota }) => pendientes[id].length > 0 && (
+            <section key={id} className="adm-grupo" aria-label={titulo}>
+              <h3 className="adm-grupo__tit">{titulo} <span>{pendientes[id].length}</span></h3>
+              <p className="adm-grupo__nota">{nota}</p>
+              {pendientes[id].map((c) => (
+                <Fila key={c.id} Icono={Icono} tipo="Capa" titulo={c.id} detalle={c.titulo}
+                  estado={id === 'propuestas' ? 'Propuesta pendiente' : id === 'revision' ? 'En revisión' : 'Validada'} onClick={() => onDictaminar(c.id)} />
+              ))}
+            </section>
+          ))}
+          {nEnCurso > 0 && (
+            <details className="adm-encurso">
+              <summary>En curso <small>(no exige tu acción)</small></summary>
+              {titular ? (
+                <>
+                  {bandeja.enCurso.indicadores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.indicadores.length}</strong> indicadores aún tienen datos por llenar: están en manos del Administrador, que los termina de llenar.</p>}
+                  {bandeja.enCurso.borradores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.borradores.length}</strong> instrumentos en borrador: los prepara el Administrador.</p>}
+                </>
+              ) : (
+                <>
+                  <p className="adm-grupo__nota">Lo que ya entregaste y espera al Administrador Titular. Lo ves, pero no lo resuelves.</p>
+                  {bandeja.enCurso.enRevision.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="En revisión del Titular" onClick={() => abrirElemento('instrumento', i)} />)}
+                  {bandeja.enCurso.validados.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="Validado, falta publicar" onClick={() => abrirElemento('instrumento', i)} />)}
+                  {bandeja.enCurso.indicadores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.indicadores.length}</strong> indicadores ya tienen todos sus datos y esperan la aprobación del Titular. Para ver uno, búscalo en «Indicadores».</p>}
+                </>
+              )}
+            </details>
+          )}
+          <button type="button" className="cap-ver-todo" onClick={onAbrirCapas}>Abrir las capas del mapa <ArrowRight size={13} aria-hidden="true" /></button>
         </div>
-        <span className="cap-riel__sep" />
-        <button type="button" className="cap-riel__btn cap-bitacora" onClick={() => navigate('/bitacora')} title="Bitácora" aria-label="Bitácora"><History size={20} /></button>
-        {onGuia && <button type="button" className="cap-riel__btn cap-guia-btn" onClick={onGuia} title="Guía" aria-label="Guía"><CircleHelp size={20} /></button>}
-        <button type="button" className="cap-riel__btn" onClick={salir} title="Cerrar sesión" aria-label="Cerrar sesión"><LogOut size={20} /></button>
+      )}
+    </>
+  );
+  const rol = titular ? 'Administrador Titular' : 'Administrador';
+  const cabecera = (
+    <header className="cap-cab cap-cab--compacta">
+      <div className="cap-cab__fila">
+        <span className="cap-insignia" aria-hidden="true"><Mesa.Icono size={22} /></span>
+        <span className="cap-cab__id">
+          <span className="cap-rol">{rol}</span>
+          <strong className="cap-nombre">{Mesa.titulo}</strong>
+        </span>
+        <button type="button" className="cap-icono cap-toggle" onClick={() => setAbierto(false)} title={esMovil ? 'Cerrar panel' : 'Plegar la mesa'} aria-label={esMovil ? 'Cerrar panel' : 'Plegar la mesa de trabajo'}><PanelLeftClose size={20} /></button>
+      </div>
+    </header>
+  );
+  const cuerpo = (
+    <div className="cap-cola">
+      <div className="cap-carpeta cap-carpeta--mesa adm-mesa__cuerpo" role="region" aria-label={Mesa.titulo}>{contenido}</div>
+    </div>
+  );
+
+  if (esMovil) {
+    return (
+      <aside className="cap-barra cap-barra--abierta adm-movil" aria-label="Panel de la administración">
+        <div className="adm-riel adm-riel--franja" role="group" aria-label={`Riel de ${rol}: ${sesion?.nombre || 'sin nombre registrado'}`}>{botones}</div>
+        {cabecera}
+        {cuerpo}
       </aside>
     );
   }
-
   return (
-    <aside className="cap-barra cap-barra--abierta" aria-label="Panel de la administración">
-      <header className="cap-cab cap-cab--compacta">
-        <div className="cap-cab__fila">
-          <span className="cap-insignia" aria-hidden="true"><ShieldCheck size={22} /></span>
-          <span className="cap-cab__id">
-            <span className="cap-rol">{titular ? 'Administrador Titular' : 'Administrador'}</span>
-            <strong className="cap-nombre">{sesion?.nombre || 'Sin nombre registrado'}</strong>
-          </span>
-          <button type="button" className="cap-icono cap-toggle" onClick={() => setAbierto(false)} title={esMovil ? 'Cerrar panel' : 'Plegar panel'} aria-label={esMovil ? 'Cerrar panel' : 'Plegar panel'}><PanelLeftClose size={20} /></button>
-        </div>
-      </header>
+    <>
+      <aside className="cap-barra cap-barra--riel adm-riel" aria-label="Riel de la administración">
+        <span className="cap-insignia" title={`${rol} · ${sesion?.nombre || 'Sin nombre registrado'}`} role="img" aria-label={`${rol}: ${sesion?.nombre || 'sin nombre registrado'}`}><ShieldCheck size={24} /></span>
+        {botones}
+      </aside>
+      {abierto && (
+        <aside className="cap-barra cap-barra--abierta adm-mesa" aria-label={`Mesa de trabajo: ${Mesa.titulo}`}>
+          {cabecera}
+          {cuerpo}
+        </aside>
+      )}
+    </>
+  );
+}
 
-      <div className="adm-accesos" role="group" aria-label="Accesos">
-        <button type="button" className="adm-acceso" onClick={onRechazos} title="Lo que devolviste y los 10 días hábiles de quien debe corregirlo; también lo que te devolvieron a ti">
-          <CornerUpLeft size={16} aria-hidden="true" /> Devoluciones y plazos{nRechazos > 0 && <span className="adm-acceso__n">{nRechazos}</span>}
-        </button>
-        {titular && (
-          <button type="button" className="adm-acceso" onClick={() => navigate('/trazabilidad')} title="La vida de una capa, un instrumento o un indicador, de principio a fin">
-            <Route size={16} aria-hidden="true" /> Trazabilidad
-          </button>
-        )}
-        {titular && (
-          <button type="button" className="adm-acceso" onClick={onInvitaciones} title="Invita, da de baja o reactiva cuentas (solo el Titular)">
-            <KeyRound size={16} aria-hidden="true" /> Usuarios
-          </button>
-        )}
-      </div>
-
-      <div className="cap-cola">
-        <div className="cap-pestanas cap-pestanas--carpeta adm-cuatro" role="tablist" aria-label="Panel de trabajo">
-          <button type="button" role="tab" aria-selected={pestana === 'dictaminar'} className={`cap-pestana${pestana === 'dictaminar' ? ' cap-pestana--activa' : ''}`} onClick={() => setPestana('dictaminar')}>
-            <ClipboardCheck size={16} aria-hidden="true" className="cap-pestana__ico" /> Dictaminar {nPend > 0 && <span className="cap-pestana__n" aria-label={`${nPend} pendientes`}>{nPend}</span>}
-          </button>
-          <button type="button" role="tab" aria-selected={pestana === 'instrumentos'} className={`cap-pestana${pestana === 'instrumentos' ? ' cap-pestana--activa' : ''}`} onClick={() => setPestana('instrumentos')}>
-            <FileText size={16} aria-hidden="true" className="cap-pestana__ico" /> Instrumentos
-          </button>
-          <button type="button" role="tab" aria-selected={pestana === 'indicadores'} className={`cap-pestana${pestana === 'indicadores' ? ' cap-pestana--activa' : ''}`} onClick={() => setPestana('indicadores')}>
-            <ChartColumn size={16} aria-hidden="true" className="cap-pestana__ico" /> Indicadores
-          </button>
-        </div>
-
-        <div className={`cap-carpeta cap-carpeta--mesa`} role="tabpanel">
-          {pestana === 'instrumentos' && <PanelInstrumentos titular={titular} inicial={abrir?.tipo === 'instrumento' ? abrir.obj : undefined} onCambio={recargar} onCerrar={() => setAbrir(null)} />}
-          {pestana === 'indicadores' && <PanelIndicadores titular={titular} inicial={abrir?.tipo === 'indicador' ? abrir.obj : undefined} onCambio={recargar} onCerrar={() => setAbrir(null)} />}
-          {pestana === 'dictaminar' && (
-            <div className="cap-mesa">
-              <p className="cap-ayuda">{titular ? 'Todo lo que espera tu dictamen, de lo más urgente a lo menos: instrumentos, indicadores y capas.' : 'Lo que espera a la administración. Instrumentos e indicadores los dictamina el Titular.'} Nada se aprueba solo: cada paso queda en la bitácora con tu nombre.</p>
-              {nPend === 0 && nEspera === 0 && <p className="cap-vacio">No hay nada por dictaminar. Cuando el equipo envíe una capa o se suba un instrumento o indicador aparecerá aquí.</p>}
-              {titular && instRev.length > 0 && (
-                <section className="adm-grupo" aria-label="Instrumentos en revisión">
-                  <h3 className="adm-grupo__tit">Instrumentos en revisión <span>{instRev.length}</span></h3>
-                  <p className="adm-grupo__nota">Los subió la administración: valídalos o devuélvelos con el motivo.</p>
-                  {instRev.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="En revisión" onClick={() => abrirElemento('instrumento', i)} />)}
-                </section>
-              )}
-              {titular && instVal.length > 0 && (
-                <section className="adm-grupo" aria-label="Instrumentos validados">
-                  <h3 className="adm-grupo__tit">Instrumentos validados, falta publicar <span>{instVal.length}</span></h3>
-                  <p className="adm-grupo__nota">Ya son de uso interno. Publícalos para que se vean en el sistema.</p>
-                  {instVal.map((i) => <Fila key={i.id} Icono={BadgeCheck} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="Validado" onClick={() => abrirElemento('instrumento', i)} />)}
-                </section>
-              )}
-              {titular && indPend.length > 0 && (
-                <section className="adm-grupo" aria-label="Indicadores por aprobar">
-                  <h3 className="adm-grupo__tit">Indicadores por aprobar <span>{indPend.length}</span></h3>
-                  <p className="adm-grupo__nota">Los subió la administración. Aprobarlos los habilita para medirse y mostrarse.</p>
-                  {indPend.map((i) => <Fila key={i.id} Icono={ChartColumn} tipo="Indicador" titulo={i.id} detalle={i.nombre} estado="Sin aprobar" onClick={() => abrirElemento('indicador', i)} />)}
-                </section>
-              )}
-              {!titular && nEspera > 0 && (
-                <section className="adm-grupo" aria-label="Esperando al Titular">
-                  <h3 className="adm-grupo__tit">Esperando al Titular <span>{nEspera}</span></h3>
-                  <p className="adm-grupo__nota">Lo que subiste y el Administrador Titular aún no dictamina. Los ves, pero no los resuelves.</p>
-                  {[...instRev, ...instVal].map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado={i.estatus === 'revision' ? 'En revisión del Titular' : 'Validado, falta publicar'} onClick={() => abrirElemento('instrumento', i)} />)}
-                  {indPend.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Indicador" titulo={i.id} detalle={i.nombre} estado="Sin aprobar" onClick={() => abrirElemento('indicador', i)} />)}
-                </section>
-              )}
-              {GRUPOS.map(({ id, titulo, Icono, nota }) => pendientes[id].length > 0 && (
-                <section key={id} className="adm-grupo" aria-label={titulo}>
-                  <h3 className="adm-grupo__tit">{titulo} <span>{pendientes[id].length}</span></h3>
-                  <p className="adm-grupo__nota">{nota}</p>
-                  {pendientes[id].map((c) => (
-                    <Fila key={c.id} Icono={Icono} tipo="Capa" titulo={c.id} detalle={c.titulo}
-                      estado={id === 'propuestas' ? 'Propuesta pendiente' : id === 'revision' ? 'En revisión' : 'Validada'} onClick={() => onDictaminar(c.id)} />
-                  ))}
-                </section>
-              ))}
-              <button type="button" className="cap-ver-todo" onClick={onAbrirCapas}>Abrir las capas del mapa <ArrowRight size={13} aria-hidden="true" /></button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <footer className="cap-pie cap-pie--fila">
-        <button type="button" className="cap-mini cap-bitacora" onClick={() => navigate('/bitacora')}><History size={16} aria-hidden="true" /> Bitácora</button>
-        {onGuia && <button type="button" className="cap-mini cap-guia-btn" onClick={onGuia}><CircleHelp size={16} aria-hidden="true" /> Guía</button>}
-        <button type="button" className="cap-mini" onClick={salir}><LogOut size={16} aria-hidden="true" /> Salir</button>
-      </footer>
-    </aside>
+/** Botón del riel: solo ícono, con su nombre al pasar (title) y para lectores de pantalla; `n` es la insignia de lo que exige acción. */
+function BotonRiel({ Icono, rotulo, activo, n = 0, onClick, extra = '' }) {
+  return (
+    <button type="button" className={`cap-riel__btn${activo ? ' cap-riel__btn--activo' : ''}${extra ? ` ${extra}` : ''}`} onClick={onClick}
+      title={n > 0 ? `${rotulo}: ${n}` : rotulo} aria-label={n > 0 ? `${rotulo}, ${n}` : rotulo} aria-pressed={activo === undefined ? undefined : activo}>
+      <Icono size={20} aria-hidden="true" />{n > 0 && <span className="cap-riel__n" aria-hidden="true">{n}</span>}
+    </button>
   );
 }

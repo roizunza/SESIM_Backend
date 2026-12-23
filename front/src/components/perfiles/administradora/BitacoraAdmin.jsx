@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft, Download, Search, FilePlus2, Send, ShieldCheck, Globe2, CornerUpLeft, RefreshCw, PencilLine, UserRound, History,
-  ChevronDown, Quote, BookMarked, FileText, KeyRound, Link2, Trash2, Route,
-} from 'lucide-react';
+import { ArrowLeft, Download, Search, History, ChevronDown, Quote, Route, FileDown, Loader2 } from 'lucide-react';
 import { backend } from '../../../lib/sesim/supabase';
 import { useSesion } from '../../../lib/sesim/sesion';
 import { fechaCorta } from '../comun/formato';
+import { TIPOS, ESTADOS, ROL, deOperativa, deCatalogo, deCuenta, cargarEventosAuditoria } from './eventosBitacora';
+import { filtrarEventos, reporteR1 } from '../auditora/reportesAuditor';
+import { descargarReporte } from '../../../lib/sesim/reportes';
 import '../capturista/MiHistorial.css';
 import './BitacoraAdmin.css';
 
@@ -17,25 +17,6 @@ import './BitacoraAdmin.css';
  *   · api.bitacora_catalogos → catálogos, vínculos, umbrales e invitaciones. El Administrador no ve las invitaciones; el Titular sí.
  *   · api.bitacora           → cuentas: el Administrador, las de capturistas y la suya; el Titular, todas.
  */
-const TIPOS = [
-  { id: 'todo', titulo: 'Todo' },
-  { id: 'capas', titulo: 'Capas' },
-  { id: 'actualizaciones', titulo: 'Actualizaciones' },
-  { id: 'devoluciones', titulo: 'Devoluciones' },
-  { id: 'instrumentos', titulo: 'Instrumentos' },
-  { id: 'catalogos', titulo: 'Catálogos y vínculos' },
-  { id: 'cuentas', titulo: 'Cuentas e invitaciones' },
-];
-const ESTADOS = { borrador: 'Sin enviar', revision: 'En revisión', aprobada: 'Aprobada', devuelta: 'Devuelta' };
-const ROL = { capturista: 'Capturista', administrador: 'Administrador', administrador_titular: 'Administrador Titular', auditor: 'Auditor' };
-/** [tercera persona, segunda persona (cuando lo hizo quien mira)] */
-const CUENTA = { alta: ['creó la cuenta de', 'Creaste la cuenta de'], cambio_rol: ['cambió el rol de la cuenta de', 'Cambiaste el rol de la cuenta de'], cambio_ambito: ['cambió el ámbito de la cuenta de', 'Cambiaste el ámbito de la cuenta de'], baja: ['dio de baja la cuenta de', 'Diste de baja la cuenta de'], reactivacion: ['reactivó la cuenta de', 'Reactivaste la cuenta de'] };
-const TABLA = {
-  eje_tematico: ['el eje temático', BookMarked], sector: ['el sector', BookMarked], fuente_informacion: ['la fuente de información', BookMarked],
-  matriz_instrumento: ['la matriz del instrumento', FileText], indicador_instrumento: ['el vínculo indicador–instrumento', Link2], indicador_eje: ['el vínculo indicador–eje', Link2],
-  capa_indicador: ['el vínculo capa–indicador', Link2], invitacion: ['la invitación', KeyRound], indicador: ['el indicador', BookMarked],
-};
-const VERBO = { INSERT: ['creó', 'Creaste'], UPDATE: ['modificó', 'Modificaste'], DELETE: ['quitó', 'Quitaste'], CAMBIO_ESTADO: ['cambió el estado de', 'Cambiaste el estado de'] };
 
 const isoLocal = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 const dia = (iso) => isoLocal(new Date(iso));
@@ -47,61 +28,6 @@ const etiquetaDia = (d) => {
 };
 const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
 
-/** Quién hizo el evento. Si es la persona que mira, la frase va en segunda persona («Creaste…»). */
-const quienDe = (id, nombre, rol, yo) => ({ id: id ?? null, yo: !!id && id === yo, nombre: nombre || 'Sistema', rol: ROL[rol] ?? null });
-const dice = (q, tercera, segunda) => (q.yo ? segunda : `${q.nombre} ${tercera}`);
-
-/** api.bitacora_operativa → evento. Capas e instrumentos de todo el equipo. */
-function deOperativa(r, yo) {
-  const esInst = r.tabla === 'instrumento_origen';
-  const q = quienDe(r.actor_id_usuario, r.actor_nombre, r.rol, yo);
-  const obj = esInst ? 'el instrumento' : 'la capa';
-  const t = r.titulo && r.titulo !== r.recurso_id ? ` · ${r.titulo}` : '';
-  const nuevos = r.datos_nuevos?.metadatos_extra ?? {}; const previos = r.datos_previos?.metadatos_extra ?? {};
-  const base = { id: `o-${r.id}`, cuando: r.creado_en, ref: r.recurso_id, titulo: r.titulo, ficha: r.ficha_tecnica, archivo: r.archivos?.principal, quien: q };
-  const tipoBase = esInst ? 'instrumentos' : 'capas';
-  const v = (tercera, segunda) => `${dice(q, tercera, segunda)} ${obj} ${r.recurso_id}${t}`;
-  if (!esInst && nuevos.actualizacion_pendiente && !previos.actualizacion_pendiente) {
-    const p = nuevos.actualizacion_pendiente;
-    return { ...base, tipo: 'actualizaciones', Icono: RefreshCw, estado: 'revision', frase: `${dice(q, 'propuso', 'Propusiste')} actualizar ${r.recurso_id}${t}`, detalle: `${p.motivo} · ${p.n_elementos_antes ?? '—'} → ${p.n_elementos} elementos`, nota: p.justificacion, notaDe: 'Justificación' };
-  }
-  if (!esInst && nuevos.ultima_actualizacion_rechazada && !previos.ultima_actualizacion_rechazada) {
-    const p = nuevos.ultima_actualizacion_rechazada;
-    return { ...base, tipo: 'devoluciones', Icono: CornerUpLeft, estado: 'devuelta', frase: `${dice(q, 'rechazó', 'Rechazaste')} la actualización de ${r.recurso_id}${t}`, nota: p.motivo_rechazo, notaDe: 'Motivo' };
-  }
-  if (!esInst && nuevos.ultima_actualizacion && JSON.stringify(nuevos.ultima_actualizacion) !== JSON.stringify(previos.ultima_actualizacion)) {
-    return { ...base, tipo: 'actualizaciones', Icono: ShieldCheck, estado: 'aprobada', frase: `${dice(q, 'aprobó', 'Aprobaste')} la actualización de ${r.recurso_id}${t}`, detalle: `${nuevos.ultima_actualizacion.n_elementos} elementos · corte ${nuevos.ultima_actualizacion.fecha_corte}` };
-  }
-  switch (r.operacion) {
-    case 'nuevo': return { ...base, tipo: tipoBase, Icono: FilePlus2, estado: 'borrador', frase: v('creó', 'Creaste') };
-    case 'envio': return { ...base, tipo: tipoBase, Icono: Send, estado: 'revision', frase: `${v('envió', 'Enviaste')} a revisión` };
-    case 'aprobacion': return { ...base, tipo: tipoBase, Icono: ShieldCheck, estado: 'aprobada', frase: v('validó', 'Validaste'), nota: r.comentario_admin, notaDe: 'Comentario' };
-    case 'publicacion': return { ...base, tipo: tipoBase, Icono: Globe2, estado: 'aprobada', frase: v('publicó', 'Publicaste'), nota: r.comentario_admin, notaDe: 'Comentario' };
-    case 'rechazo': return { ...base, tipo: 'devoluciones', Icono: CornerUpLeft, estado: 'devuelta', frase: v('devolvió', 'Devolviste'), nota: r.comentario_admin, notaDe: 'Motivo' };
-    case 'despublicacion': return { ...base, tipo: tipoBase, Icono: PencilLine, estado: 'borrador', frase: `${dice(q, 'retiró', 'Retiraste')} del público ${obj} ${r.recurso_id}${t}`, nota: r.comentario_admin, notaDe: 'Motivo' };
-    case 'baja': return { ...base, tipo: tipoBase, Icono: Trash2, estado: 'borrador', frase: v('dio de baja', 'Diste de baja') };
-    default: return { ...base, tipo: tipoBase, Icono: PencilLine, estado: r.estatus === 'revision' ? 'revision' : r.estatus?.startsWith('vigente') ? 'aprobada' : 'borrador', frase: `${dice(q, 'editó', 'Editaste')} la ficha de ${r.recurso_id}${t}` };
-  }
-}
-
-/** api.bitacora_catalogos → evento. */
-function deCatalogo(r, yo) {
-  const q = quienDe(r.actor_id_usuario, r.actor_nombre, r.rol, yo);
-  const [cosa, Icono] = TABLA[r.tabla] ?? [`un registro de ${r.tabla}`, BookMarked];
-  const esInv = r.tabla === 'invitacion';
-  const nombre = r.titulo && r.titulo !== r.recurso_id ? ` «${r.titulo}»` : ` ${String(r.recurso_id).replace('|', ' ↔ ')}`;
-  const [tercera, segunda] = VERBO[r.accion] ?? VERBO.UPDATE;
-  return { id: `k-${r.id}`, cuando: r.creado_en, tipo: esInv ? 'cuentas' : 'catalogos', Icono, estado: null, quien: q, ref: r.recurso_id, titulo: r.titulo, frase: `${dice(q, tercera, segunda)} ${cosa}${nombre}` };
-}
-
-/** api.bitacora → evento de cuenta. */
-function deCuenta(b, yo) {
-  const q = quienDe(b.actor_id_usuario, b.actor_nombre, b.actor_rol, yo);
-  const sobre = b.objetivo_id_usuario === yo ? 'tu cuenta' : (b.objetivo_nombre || 'una cuenta');
-  const [tercera, segunda] = CUENTA[b.accion] ?? ['hizo un cambio en la cuenta de', 'Hiciste un cambio en la cuenta de'];
-  const frase = b.accion === 'acceso' ? `${dice(q, 'inició', 'Iniciaste')} sesión` : `${dice(q, tercera, segunda)} ${sobre}`;
-  return { id: `u-${b.id}`, cuando: b.creado_en, tipo: 'cuentas', Icono: UserRound, estado: null, quien: q, frase, ref: b.objetivo_nombre };
-}
 
 export default function BitacoraAdmin() {
   const navigate = useNavigate();
@@ -116,6 +42,10 @@ export default function BitacoraAdmin() {
   const [estado, setEstado] = useState('');
   const [persona, setPersona] = useState('');
   const [q, setQ] = useState('');
+  const [desde, setDesde] = useState(''); // solo Auditor
+  const [hasta, setHasta] = useState('');
+  const [exportando, setExportando] = useState('');
+  const [avisoExp, setAvisoExp] = useState(null);
   const [abierto, setAbierto] = useState(null);
 
   useEffect(() => {
@@ -147,11 +77,9 @@ export default function BitacoraAdmin() {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [eventos, usuarios, yo]);
 
-  const visibles = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return (eventos ?? []).filter((e) => (tipo === 'todo' || e.tipo === tipo) && (!estado || e.estado === estado) && (!persona || e.quien.id === persona)
-      && (!t || [e.frase, e.ref, e.titulo, e.nota, e.quien.nombre].join(' ').toLowerCase().includes(t)));
-  }, [eventos, tipo, estado, persona, q]);
+  const filtros = useMemo(() => ({ tipo, estado, persona, q, desde, hasta }), [tipo, estado, persona, q, desde, hasta]);
+  const fechasMal = !!desde && !!hasta && desde > hasta;
+  const visibles = useMemo(() => filtrarEventos(eventos ?? [], filtros), [eventos, filtros]);
   const cuenta = (id) => (eventos ?? []).filter((e) => id === 'todo' || e.tipo === id).length;
   const dias = useMemo(() => {
     const m = new Map();
@@ -166,6 +94,17 @@ export default function BitacoraAdmin() {
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `bitacora_administracion_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
+  };
+
+  // Auditor: el archivo se lee otra vez del servidor (hasta 5 000 eventos por fuente) y aplica estos mismos filtros; lleva cabecera, aviso de tope y huella.
+  const exportarReporte = async (formato) => {
+    setAvisoExp(null); setExportando(formato);
+    try {
+      const leido = await cargarEventosAuditoria(null);
+      const rep = await reporteR1({ eventos: leido.eventos, filtros, topes: leido.topes, fallas: leido.fallas, sesion, leidoEn: new Date() });
+      await descargarReporte(rep, formato);
+      setAvisoExp({ ok: true, texto: `R1 · ${formato.toUpperCase()} descargado: ${rep.n} ${rep.n === 1 ? 'registro' : 'registros'}. Huella SHA-256 ${rep.huella.slice(0, 16)}…${rep.avisos.length ? ` Aviso: ${rep.avisos[0]}` : ''}` });
+    } catch (e) { setAvisoExp({ ok: false, texto: `No se pudo generar el reporte: ${e.message}` }); } finally { setExportando(''); }
   };
 
   return (
@@ -201,7 +140,23 @@ export default function BitacoraAdmin() {
               {Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
-          <button type="button" className="mh-exportar" onClick={exportar} disabled={!visibles.length}><Download size={15} /> Exportar CSV</button>
+          {auditor && (
+            <>
+              <label className="mh-estado">Desde<input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} aria-label="Desde" /></label>
+              <label className="mh-estado">Hasta<input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-label="Hasta" /></label>
+              {fechasMal && <p className="mh-alcance" role="alert">La fecha «Desde» es posterior a «Hasta».</p>}
+              <div className="mh-expmenu" role="group" aria-label="Exportar con estos filtros">
+                {['pdf', 'xlsx', 'csv'].map((f) => (
+                  <button key={f} type="button" className="mh-exportar" onClick={() => exportarReporte(f)} disabled={!!exportando || fechasMal || !eventos} aria-label={`Exportar en ${f.toUpperCase()}`}>
+                    {exportando === f ? <Loader2 size={15} className="spin" /> : <FileDown size={15} />} {f.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+              <p className="mh-alcance">El archivo vuelve a leer la bitácora del servidor (hasta 5 000 eventos por fuente), aplica estos filtros y lleva cabecera y huella SHA-256.</p>
+              {avisoExp && <p className="mh-alcance" role={avisoExp.ok ? 'status' : 'alert'} data-testid="mh-exp-aviso">{avisoExp.texto}</p>}
+            </>
+          )}
+          {!auditor && <button type="button" className="mh-exportar" onClick={exportar} disabled={!visibles.length}><Download size={15} /> Exportar CSV</button>}
           <p className="mh-alcance">{auditor ? 'Como Auditor ves todo, incluidas las invitaciones y las cuentas, solo para consulta: no modificas nada.' : titular ? 'Como Titular ves todo, incluidas las invitaciones y las cuentas de la administración.' : 'No incluye las invitaciones ni las cuentas de la administración: son del Titular.'}</p>
         </aside>
 

@@ -1,23 +1,21 @@
-import { CAPTURA_MEDICIONES } from './candados';
 import { CATEGORIAS } from './categorias';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   History, LogOut, CircleHelp, CornerUpLeft, PencilLine, Hourglass, ClipboardList, PanelLeftOpen, PanelLeftClose,
-  ShieldCheck, Paperclip, Library, Briefcase, UploadCloud, RefreshCw, Search, ChevronRight, ChartColumn, ArrowRight, Maximize2, Trash2,
+  ShieldCheck, Library, Briefcase, UploadCloud, RefreshCw, Search, ChevronRight, ArrowRight, Maximize2, Trash2,
 } from 'lucide-react';
 import { cerrarSesion } from '../../../lib/sesim/sesion';
 import { ESTATUS_CAPA } from '../../../lib/sesim/capas';
-import { nombreUnidad } from '../comun/formato';
 import './Capturista.css';
 
 /**
  * Panel del Capturista.
  *
- *  · ¿Qué quieres hacer? Tres acciones, cada una con su descripción: Subir capa · Actualizar capa · Capturar medición.
+ *  · ¿Qué quieres hacer? Dos acciones, cada una con su descripción: Subir capa · Actualizar capa. (El Capturista solo trabaja capas: las mediciones las captura el Administrador.)
  *  · «Catálogo»: todas las capas por sus tres categorías (Mapa base · Diagnóstico · Indicadores); se encienden en el
  *    mapa y desde cada una se puede subir una actualización.
- *  · «Mi mesa de trabajo»: lo que subes o capturas pasa por estados; se elige el estado y se ve qué es y qué sigue.
+ *  · «Mi mesa de trabajo»: lo que subes pasa por estados; se elige el estado y se ve qué es y qué sigue.
  *
  * El ESTADO no se distingue por color: cada uno tiene ícono y texto, y la urgencia se expresa con el ORDEN.
  */
@@ -153,37 +151,28 @@ function Mesa({ lista, onAbrirRechazos, subida, onContinuarSubida, onDescartarSu
 }
 
 export default function CapturistaSidebar({
-  abierto, setAbierto, esMovil, sesion, catalogo, mediciones, periodosPorId, evidencias = [], seleccion,
+  abierto, setAbierto, esMovil, sesion, catalogo,
   rechazosCapas = [], capasMias = [], arbol, activas, onAlternarCapa,
-  onSubirCapa, onActualizarCapa, subida = null, onContinuarSubida, onDescartarSubida, onNueva, onSeleccionar, onRechazos, onGuia, pestanaInicial = 'catalogo',
+  onSubirCapa, onActualizarCapa, subida = null, onContinuarSubida, onDescartarSubida, onRechazos, onGuia, pestanaInicial = 'catalogo',
 }) {
   const navigate = useNavigate();
   const [pestana, setPestana] = useState(pestanaInicial);
-  const unidades = catalogo?.unidades;
   // Al minimizar una subida, el panel te lleva a «Mi mesa de trabajo», donde aparece como «Subida en curso» con Continuar / Descartar.
   const minimizada = !!subida?.minimizada;
   // En móvil el panel taparía el mapa: solo se cambia de pestaña; la píldora «Subida en curso» queda sobre el mapa.
   useEffect(() => { if (minimizada) { setPestana('mesa'); if (!esMovil) setAbierto(true); } }, [minimizada, esMovil, setAbierto]);
-  const conEvidencia = useMemo(() => new Set(evidencias.filter((e) => e.vigente).map((e) => e.id_medicion)), [evidencias]);
 
-  // Capas y mediciones se reparten en los mismos estados.
+  // Las capas se reparten en estados.
   const lista = useMemo(() => {
     const L = { devuelta: [], sin_enviar: [], revision: [], aprobada: [] };
     rechazosCapas.forEach((r) => L.devuelta.push({
-      clave: `r-${r.id_dictamen}`, Icono: CornerUpLeft, tipo: r.objeto_tipo === 'capa' ? 'Capa' : r.objeto_tipo === 'medicion' ? 'Medición' : 'Instrumento', titulo: r.objeto_id, detalle: r.titulo,
+      clave: `r-${r.id_dictamen}`, Icono: CornerUpLeft, tipo: r.objeto_tipo === 'capa' ? 'Capa' : 'Instrumento', titulo: r.objeto_id, detalle: r.titulo,
       estado: r.estado === 'retomada' ? 'Retomada: falta reenviar' : 'Pendiente de decidir', alerta: r.dias_habiles_restantes != null ? `${r.dias_habiles_restantes} ${r.dias_habiles_restantes === 1 ? 'día hábil' : 'días hábiles'}` : null, onClick: onRechazos,
     }));
     capasMias.filter((c) => c.estatus === 'borrador').forEach((c) => L.sin_enviar.push({ clave: `c-${c.id}`, Icono: PencilLine, tipo: 'Capa', titulo: c.id, detalle: c.titulo, estado: 'Borrador · continuar', onClick: () => onActualizarCapa(c.id) }));
     capasMias.filter((c) => c.estatus === 'revision').forEach((c) => L.revision.push({ clave: `c-${c.id}`, Icono: Hourglass, tipo: 'Capa', titulo: c.id, detalle: c.titulo, estado: 'En revisión' }));
-    const med = (m, Icono, estado, extra = {}) => ({ clave: `m-${m.id}`, Icono, tipo: 'Medición', titulo: `${m.id_indicador} · ${periodosPorId.get(m.id_periodo)?.etiqueta ?? '—'}`, detalle: nombreUnidad(unidades, m.id_unidad), estado, activo: seleccion === m.id, onClick: () => onSeleccionar(m.id), ...extra });
-    mediciones.forEach((m) => {
-      if (m.estado === 'rechazado') L.devuelta.push(med(m, CornerUpLeft, 'Devuelta · corregir'));
-      else if (m.estado === 'borrador') L.sin_enviar.push(med(m, PencilLine, 'Borrador', !conEvidencia.has(m.id) ? { alerta: <><Paperclip size={12} aria-hidden="true" /> Falta evidencia</> } : {}));
-      else if (m.estado === 'revision') L.revision.push(med(m, Hourglass, 'En revisión'));
-      else L.aprobada.push(med(m, ShieldCheck, m.estado === 'vigente_publico' ? 'Publicada' : 'Validada'));
-    });
     return L;
-  }, [rechazosCapas, capasMias, mediciones, periodosPorId, unidades, conEvidencia, seleccion, onRechazos, onActualizarCapa, onSeleccionar]);
+  }, [rechazosCapas, capasMias, onRechazos, onActualizarCapa]);
   const nAtender = lista.devuelta.length + lista.sin_enviar.length;
   const salir = () => { cerrarSesion(); navigate('/'); };
 
@@ -196,7 +185,6 @@ export default function CapturistaSidebar({
         <span className="cap-insignia" aria-hidden="true"><ClipboardList size={24} /></span>
         <button type="button" className="cap-riel__btn cap-riel__btn--activo cap-subir" onClick={() => onSubirCapa()} disabled={!catalogo} title="Subir capa" aria-label="Subir capa"><UploadCloud size={20} /></button>
         <button type="button" className="cap-riel__btn cap-actualizar" onClick={() => onActualizarCapa()} disabled={!catalogo} title="Actualizar capa" aria-label="Actualizar capa"><RefreshCw size={20} /></button>
-        {CAPTURA_MEDICIONES && <button type="button" className="cap-riel__btn cap-nuevo-med" onClick={onNueva} disabled={!catalogo} title="Capturar medición" aria-label="Capturar medición"><ChartColumn size={20} /></button>}
         <button type="button" className="cap-riel__btn cap-toggle" onClick={() => setAbierto(true)} title="Abrir mi panel" aria-label="Abrir mi panel"><PanelLeftOpen size={20} /></button>
         <div className="cap-pestanas cap-pestanas--riel">
           <button type="button" className="cap-riel__btn" onClick={() => { setPestana('catalogo'); setAbierto(true); }} title="Catálogo de capas" aria-label="Catálogo de capas"><Library size={20} /></button>
@@ -236,12 +224,6 @@ export default function CapturistaSidebar({
           <RefreshCw size={20} aria-hidden="true" />
           <span><strong>Actualizar capa</strong><small>Sube la versión nueva de una capa y justifica el cambio.</small></span>
         </button>
-        {CAPTURA_MEDICIONES && (
-        <button type="button" className="cap-accion-card cap-nuevo-med" onClick={onNueva} disabled={!catalogo}>
-          <ChartColumn size={20} aria-hidden="true" />
-          <span><strong>Capturar medición</strong><small>Registra el valor de un indicador por municipio y periodo.</small></span>
-        </button>
-        )}
       </div>
 
       <div className="cap-cola">

@@ -76,6 +76,14 @@
   --pal-pir-a-1: #9F2241; --pal-pir-a-2: #9F2241; --pal-pir-a-3: #7F1A33; --pal-pir-a-4: #1F4F43; --pal-pir-a-5: #F3ECDD; --pal-pir-a-6: #F3ECDD; --pal-pir-a-7: #F3ECDD;
   --pal-pir-t-1: #2B2A27; --pal-pir-t-2: #2B2A27; --pal-pir-t-3: #2B2A27; --pal-pir-t-4: #1F2A26; --pal-pir-t-5: #FFFFFF; --pal-pir-t-6: #FFFFFF; --pal-pir-t-7: #FFFFFF;
 
+  /* Semáforo de seguimiento. VALORES PROVISIONALES: los finales los fija UX/UI (decisión 9 del 10-dic).
+     Sobre superficies claras (cajón «Seguimiento» y tarjetas); el texto de los chips va siempre en --pal-texto. */
+  --sem-en-meta: #1F6B57; --sem-atencion: #8A6516; --sem-rezago: #9F2241;
+  --sem-comparativo: #2F5D8A; --sem-pendiente: #6E6E70; --sem-neutro: #4E4A42;
+  /* Sobre superficies oscuras (versión ampliada, gemela del tablero público): contraste ≥ 4.5 sobre #14392F */
+  --sem-osc-en-meta: #7EE0B0; --sem-osc-atencion: #E8C98A; --sem-osc-rezago: #FFB4A8;
+  --sem-osc-comparativo: #8FB4DC; --sem-osc-pendiente: #B4B4B6; --sem-osc-neutro: #C9D3CC;
+
   /* Maquetación compartida: las páginas usan todo el ancho, con margen lateral fluido */
   --pagina-margen: clamp(16px, 2.5vw, 56px);
 }
@@ -99,5 +107,6 @@
      --pal-pir-1: #ECECEE; --pal-pir-2: #D6D6D8; --pal-pir-3: #BDBEC1; --pal-pir-4: #9B9DA1; --pal-pir-5: #74777C; --pal-pir-6: #4A4E54; --pal-pir-7: #2B3036;
      --pal-pir-a-1: #B0385A; --pal-pir-a-2: #B0385A; --pal-pir-a-3: #8E2845; --pal-pir-a-4: #262B30; --pal-pir-a-5: #ECECEE; --pal-pir-a-6: #ECECEE; --pal-pir-a-7: #ECECEE;
      --pal-pir-t-1: #14171A; --pal-pir-t-2: #14171A; --pal-pir-t-3: #14171A; --pal-pir-t-4: #14171A; --pal-pir-t-5: #FFFFFF; --pal-pir-t-6: #FFFFFF; --pal-pir-t-7: #FFFFFF;
+     --sem-en-meta: #7EE0B0; --sem-atencion: #E8C98A; --sem-rezago: #FFB4A8; --sem-comparativo: #8FB4DC; --sem-pendiente: #B4B4B6; --sem-neutro: #C9D3CC;
    }
    ===================================================================== */

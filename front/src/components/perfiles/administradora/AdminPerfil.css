@@ -61,3 +61,8 @@
 .dc-marca.m-color { color: #8a5a00; border-color: #e0c58a; background: #fbf3df; }
 .dc-nota--info { padding: 9px 11px; border-radius: 10px; background: #eaf1f8; color: #1d4466; }
 .dc-leve { font-size: .78rem; color: #5b6168; margin: 8px 0 0; }
+
+/* Bandeja «Por dictaminar»: «En curso» plegado, sin insignia */
+.adm-encurso { margin: 4px 0 12px; padding: 6px 10px; border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--per-texto) 35%, transparent); }
+.adm-encurso > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; gap: 6px; font: 700 var(--t-et)/1.2 var(--fuente-texto); letter-spacing: var(--ls-etiqueta); text-transform: uppercase; }
+.adm-encurso > summary small { font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .8; }

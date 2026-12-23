@@ -43,3 +43,17 @@
   .seguimiento__vista small { display: none; }
   .seguimiento__vista strong { font-size: 0.875rem; }
 }
+
+/* Barra de cabecera: en columna igual que antes; en el tablero (una sola pantalla) título y vistas comparten una línea */
+.seguimiento__barra { display: flex; flex-direction: column; gap: 16px; }
+@media (min-width: 900px) {
+  .seguimiento.seguimiento--tablero { padding-top: 12px; padding-bottom: 14px; gap: 10px; min-height: 0; }
+  .seguimiento--tablero .seguimiento__barra { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
+  .seguimiento--tablero .seguimiento__cabecera p { display: none; }
+  .seguimiento--tablero .seguimiento__cabecera h1 { margin: 2px 0 0; font-size: clamp(1.15rem, 1.8vw, 1.45rem); }
+  .seguimiento--tablero .seguimiento__vistas { grid-template-columns: repeat(2, auto); gap: 8px; }
+  .seguimiento--tablero .seguimiento__vista { padding: 6px 12px; gap: 8px; border-radius: 999px; }
+  .seguimiento--tablero .seguimiento__vista-icono { width: 28px; height: 28px; border-radius: 50%; }
+  .seguimiento--tablero .seguimiento__vista small { display: none; }
+  .seguimiento--tablero .seguimiento__vista strong { font-size: 0.9rem; }
+}

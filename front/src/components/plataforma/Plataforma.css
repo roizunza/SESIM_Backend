@@ -273,3 +273,13 @@
   .header--interno .header__logo-img--gobierno { height: 36px; }
   .header--interno .hd-chip__txt { display: none; }
 }
+
+/* ─── Menú de la cabecera centrado en la portada ─────────────────────────────────────────────
+   En el resto del portal el menú se centra en el hueco entre los logos y el botón de acceso, que no es el centro de la página
+   (los logos son más anchos). En la portada (/) se centra en la página, igual que el índice «Introducción · Visión · Marco jurídico…».
+   Los dos extremos reservan al menos su propio ancho, así que nada se encima en pantallas estrechas. */
+@media (min-width: 901px) {
+  .app-container--inicio .header--flotante .header__inner { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+  .app-container--inicio .header--flotante .header__logos { justify-self: start; }
+  .app-container--inicio .header--flotante .hd-user { justify-self: end; }
+}

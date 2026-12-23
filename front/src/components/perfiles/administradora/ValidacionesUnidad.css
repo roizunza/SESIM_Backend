@@ -1,0 +1,16 @@
+/* Validaciones por unidad. Solo variables de la paleta y de los perfiles: nada de colores escritos a mano. */
+.vu { display: flex; flex-direction: column; gap: 10px; }
+.vu__prueba { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vu__res { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 12px; border: 1px dashed var(--pal-linea); background: var(--pal-superficie); color: var(--pal-texto-2); font-size: var(--t-nota); line-height: 1.45; }
+.vu__res svg { flex: none; margin-top: 2px; }
+.vu__res--ok { border-style: solid; border-color: var(--per-principal); background: var(--pal-verde-fondo); color: var(--pal-titulo); }
+.vu__res--mal { border-style: solid; border-color: var(--pal-guinda); color: var(--pal-guinda-inst); font-weight: 600; }
+.vu__tabla-caja { overflow-x: auto; border: 1px solid var(--pal-linea); border-radius: 12px; }
+.vu__tabla { width: 100%; border-collapse: collapse; font-size: var(--t-nota); }
+.vu__tabla caption { padding: 8px 10px; text-align: left; font-weight: 700; color: var(--pal-titulo); line-height: 1.4; }
+.vu__doc { color: var(--pal-texto-2); font-weight: 700; }
+.vu__tabla th, .vu__tabla td { padding: 6px 10px; text-align: left; border-top: 1px solid var(--pal-linea); vertical-align: top; }
+.vu__tabla thead th { color: var(--pal-texto-2); font-weight: 700; }
+.vu__tabla tbody th { font-weight: 700; color: var(--pal-titulo); white-space: nowrap; }
+.vu__fila--actual { background: var(--pal-verde-fondo); }
+@media (max-width: 560px) { .vu__prueba { grid-template-columns: 1fr; } }

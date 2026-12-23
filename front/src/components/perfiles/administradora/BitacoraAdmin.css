@@ -6,3 +6,8 @@
 .mh--verde .mh-ev blockquote svg, .mh--verde .mh-mas { color: #1f6b59; }
 .mh--verde .mh-alcance { margin: 0; font-size: .8rem; line-height: 1.45; color: rgba(255, 255, 255, .78); text-align: left; hyphens: none; }
 .mh--verde .mh-ico { color: var(--per-superficie); }
+
+/* Auditor: fechas y exportación (R1) en el filtro de la Bitácora */
+.mh-estado input[type='date'] { width: 100%; box-sizing: border-box; min-height: 42px; padding: 0 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--per-texto) 30%, transparent); background: color-mix(in srgb, var(--per-texto) 96%, transparent); color: var(--per-superficie); font: .9rem var(--fuente-texto, inherit); text-transform: none; letter-spacing: 0; }
+.mh-expmenu { display: flex; gap: 8px; }
+.mh-expmenu .mh-exportar { flex: 1 1 0; width: auto; padding: 0 8px; }

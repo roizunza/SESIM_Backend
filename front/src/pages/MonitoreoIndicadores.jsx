@@ -6,7 +6,6 @@ import { indexar, fnTrazabilidadNormativa, vEquivalenciaPimus, fnCapasDeIndicado
 import { fnSemaforo, umbralVigente, COLORES_SEMAFORO } from '../lib/sesim/semaforo';
 import { useFiltros } from '../lib/sesim/filtrosGlobales';
 import { enlace } from '../lib/rutas';
-import TrazabilidadInstrumentos from '../components/indicadores/TrazabilidadInstrumentos';
 import { RELACIONES, SIN_ORIGEN, cumpleTrazabilidad } from '../lib/sesim/trazabilidad';
 import './MonitoreoIndicadores.css';
 import '../components/perfiles/comun/Comun.css';
@@ -285,14 +284,6 @@ export default function MonitoreoIndicadores() {
               </div>
             ))}
           </section>
-
-          <TrazabilidadInstrumentos
-            indicadores={catalogo.indicador}
-            vinculosDe={catalogo.vinculos}
-            instrumentos={catalogo.instrumento_origen}
-            seleccion={f}
-            onFiltrar={({ instrumento, relacion }) => setF({ ...f, instrumento, relacion })}
-          />
 
           <section className="mon-mir" aria-label="Filtrar por nivel MIR">
             {NIVELES_MIR.map((n) => (

@@ -1,36 +1,48 @@
 import React, { useState } from 'react';
-import { CheckCircle, XCircle, Globe } from 'lucide-react';
-import { fnTransicionEstado, operacionActual } from '../../../lib/sesim/operacion';
+import { CheckCircle, XCircle, Globe, Loader2 } from 'lucide-react';
+import { useMediciones, dictaminarMedicionApi, evidenciaVigenteDe } from '../../../lib/sesim/medicionesApi';
 import '../comun/Comun.css';
 
 /**
- * Acciones de dictamen del Administrador / Administrador Titular sobre una
- * medición (paso 4 y 5 del flujo, sección 1.5), vía F10:
- *   revision      → Validar (vigente_admin)   requiere ≥ 1 evidencia
- *                 → Rechazar (rechazado)      requiere comentario
+ * Acciones de dictamen sobre una medición, contra la API real (medicionesApi → api.fn_dictaminar_medicion):
+ *   revision      → Validar (vigente_admin)   requiere evidencia vigente
+ *                 → Rechazar                  requiere comentario
  *   vigente_admin → Publicar (vigente_publico)
  *                 → Rechazar
+ * Regla de Rocío (22-dic-2026): solo el Administrador Titular valida y publica mediciones, y quien la capturó no la dictamina
+ * (cuatro ojos). Aquí se muestra así; la base todavía acepta también al Administrador (migración 227): ajustarla queda
+ * en la cola de backend. Este componente NO es el candado.
  * Se monta como pie de <DetalleMedicion>.
  */
 const PanelDictamen = ({ medicion, sesion }) => {
+  const { evidencias } = useMediciones();
   const [comentario, setComentario] = useState('');
   const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
 
-  if (!medicion || !['revision', 'vigente_admin'].includes(medicion.estado)) {
-    return medicion?.estado === 'vigente_publico'
-      ? <div className="aviso aviso-ok">Publicada: ya la leen el tablero público, el geovisor, los cubos OLAP y el acceso MCP.</div>
-      : null;
+  if (!medicion) return null;
+  if (medicion.estado === 'vigente_publico') return <div className="aviso aviso-ok">Publicada.</div>;
+  if (!['revision', 'vigente_admin'].includes(medicion.estado)) return null;
+  if (sesion?.perfil !== 'administrador_titular') {
+    return <div className="aviso aviso-alerta">Solo el Administrador Titular valida y publica mediciones.</div>;
+  }
+  if (medicion.usuario_captura === sesion.id) {
+    return <div className="aviso aviso-alerta">La capturaste tú: la valida y publica otra persona (cuatro ojos).</div>;
   }
 
-  const n = operacionActual().evidencia_medicion.filter((e) => e.id_medicion === medicion.id).length;
+  const hayEvidencia = Boolean(evidenciaVigenteDe(medicion.id, evidencias));
 
-  const ejecutar = (estado) => {
+  const ejecutar = async (decision) => {
+    if (decision === 'rechazar' && !comentario.trim()) { setError('Escribe el motivo del rechazo.'); return; }
     setError('');
+    setOcupado(true);
     try {
-      fnTransicionEstado(sesion, medicion.id, estado, comentario);
+      await dictaminarMedicionApi(medicion.id, decision, comentario.trim() || null);
       setComentario('');
     } catch (err) {
       setError(err.message);
+    } finally {
+      setOcupado(false);
     }
   };
 
@@ -39,13 +51,15 @@ const PanelDictamen = ({ medicion, sesion }) => {
       <textarea className="textarea-sesim" placeholder="Comentario (obligatorio para rechazar)…" value={comentario} onChange={(e) => setComentario(e.target.value)} />
       {error && <div className="aviso aviso-error">{error}</div>}
       <div className="fila-botones">
-        <button className="btn-base btn-peligro" onClick={() => ejecutar('rechazado')}><XCircle size={15} /> Rechazar</button>
+        <button type="button" className="btn-base btn-peligro" disabled={ocupado} onClick={() => ejecutar('rechazar')}><XCircle size={15} /> Rechazar</button>
         {medicion.estado === 'revision' ? (
-          <button className="btn-base btn-exito" disabled={n === 0} title={n === 0 ? 'Sin evidencia no se puede validar' : ''} onClick={() => ejecutar('vigente_admin')}>
-            <CheckCircle size={15} /> Validar
+          <button type="button" className="btn-base btn-exito" disabled={ocupado || !hayEvidencia} title={hayEvidencia ? '' : 'Sin evidencia no se puede validar'} aria-busy={ocupado} onClick={() => ejecutar('validar')}>
+            {ocupado ? <Loader2 size={15} className="girando" /> : <CheckCircle size={15} />} Validar
           </button>
         ) : (
-          <button className="btn-base btn-azul" onClick={() => ejecutar('vigente_publico')}><Globe size={15} /> Publicar</button>
+          <button type="button" className="btn-base btn-azul" disabled={ocupado} aria-busy={ocupado} onClick={() => ejecutar('publicar')}>
+            {ocupado ? <Loader2 size={15} className="girando" /> : <Globe size={15} />} Publicar
+          </button>
         )}
       </div>
     </>

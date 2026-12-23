@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, User } from 'lucide-react';
 import { autenticar, activarSesion, descartarCandidata, useSesion, useVerificandoSesion } from '../lib/sesim/sesion';
-import { registrarAcceso } from '../lib/sesim/operacion';
 import { MODO_DEMOSTRACION } from '../lib/modo';
 import StreetLinesBackground from '../components/plataforma/StreetLinesBackground';
 import './Administracion.css';
@@ -15,7 +14,8 @@ import './Administracion.css';
  *
  * Orden: 1) se validan credenciales y perfil; 2) se muestran las políticas de
  * uso; 3) solo al ACEPTAR se activa la sesión. Cancelar revoca la sesión
- * recién creada.
+ * recién creada. Al entrar se aterriza SIEMPRE en el mapa interno (/admin-visor):
+ * no se guarda ni se regresa a la ruta que se pidió antes de iniciar sesión.
  */
 const Administracion = () => {
   const [showPassword, setShowPassword] = useState(false);
@@ -26,13 +26,12 @@ const Administracion = () => {
   const [error, setError] = useState('');
 
   const navigate = useNavigate();
-  const location = useLocation();
   const sesion = useSesion();
   const verificando = useVerificandoSesion();
 
   if (verificando) return <p role="status" style={{ padding: 24 }}>Verificando sesión…</p>;
   // Ya hay sesión válida: no se vuelve a mostrar el formulario.
-  if (sesion && !candidata) return <Navigate to={location.state?.desde ?? '/admin-visor'} replace />;
+  if (sesion && !candidata) return <Navigate to="/admin-visor" replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,11 +47,10 @@ const Administracion = () => {
   };
 
   const handleAcceptPolicies = () => {
-    const s = activarSesion(candidata);
-    registrarAcceso(s);
+    activarSesion(candidata);
     setCandidata(null);
     setPassword('');
-    navigate(location.state?.desde ?? '/admin-visor', { replace: true });
+    navigate('/admin-visor', { replace: true }); // siempre el mapa interno; el registro de acceso lo hace AdminMapViewer al montarse
   };
 
   const handleCancelPolicies = async () => {

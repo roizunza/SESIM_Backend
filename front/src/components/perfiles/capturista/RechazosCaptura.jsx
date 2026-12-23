@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { X, RotateCcw, Send, EyeOff, Clock3, CornerUpLeft, CheckCircle2, ArrowRight, Quote, RefreshCw } from 'lucide-react';
+import { X, RotateCcw, Send, EyeOff, Clock3, CornerUpLeft, CheckCircle2, Quote, RefreshCw } from 'lucide-react';
 import { pendientesRechazo, decidirRechazo, enviarCapaARevision, enviarInstrumentoARevision } from '../../../lib/sesim/catalogoApi';
 import { fechaCorta, fechaDia } from '../comun/formato';
-import { CAPTURA_MEDICIONES } from './candados';
 import './Rechazos.css';
 
 /**
@@ -11,10 +10,10 @@ import './Rechazos.css';
  * (lunes a viernes, sin días inhábiles) para decidir:
  *   · Retomar: te comprometes a corregirlo (sigue en tu lista) y puedes reenviarlo.
  *   · Quitar de mi lista: lo descartas (no se borra nada; un Administrador puede reabrirlo).
- * Pasado el plazo sale solo de tu lista. Las mediciones devueltas se corrigen desde su ficha.
+ * Pasado el plazo sale solo de tu lista.
  */
 const PLAZO = 10;
-const TIPO = { capa: 'Capa', instrumento: 'Instrumento', medicion: 'Medición' };
+const TIPO = { capa: 'Capa', instrumento: 'Instrumento' };
 const ESTADO = { pendiente: 'Pendiente de decidir', retomada: 'Retomada · falta reenviar', atendida: 'Reenviada', descartada: 'Quitada de tu lista', vencida: 'Vencida' };
 
 function Plazo({ f }) {
@@ -29,7 +28,7 @@ function Plazo({ f }) {
   );
 }
 
-export default function RechazosCaptura({ sesion, onClose, onCambio, medicionesDevueltas = [], onAbrirMedicion, capas = [], onProponer }) {
+export default function RechazosCaptura({ sesion, onClose, onCambio, capas = [], onProponer }) {
   const [verCerrados, setVerCerrados] = useState(false);
   const [filas, setFilas] = useState([]);
   const [error, setError] = useState('');
@@ -76,7 +75,6 @@ export default function RechazosCaptura({ sesion, onClose, onCambio, medicionesD
         <dl className="rc-resumen" aria-label="Resumen">
           <div><dt>Por decidir</dt><dd>{nPend}</dd></div>
           <div><dt>Retomadas</dt><dd>{nRet}</dd></div>
-          {CAPTURA_MEDICIONES && <div><dt>Mediciones devueltas</dt><dd>{medicionesDevueltas.length}</dd></div>}
         </dl>
 
         <ol className="rc-como" aria-label="Cómo funciona">
@@ -119,20 +117,6 @@ export default function RechazosCaptura({ sesion, onClose, onCambio, medicionesD
           </article>
         ))}
         <label className="rc-cerrados"><input type="checkbox" checked={verCerrados} onChange={(e) => setVerCerrados(e.target.checked)} /> Ver también las cerradas (reenviadas, quitadas y vencidas)</label>
-
-        {CAPTURA_MEDICIONES && (
-          <>
-        <h3 className="rc-sec">Mediciones devueltas</h3>
-        {medicionesDevueltas.length === 0 && <p className="rc-vacio"><CheckCircle2 size={18} aria-hidden="true" /> No tienes mediciones devueltas.</p>}
-        {medicionesDevueltas.map(({ id, titulo, detalle, motivo, quien, cuando }) => (
-          <article key={id} className="rc-card">
-            <header><span className="rc-tipo">Medición</span><code>{titulo}</code><strong>{detalle}</strong><span className="rc-estado">Devuelta · corregir</span></header>
-            {motivo && <blockquote><Quote size={14} aria-hidden="true" /> <p>{motivo}</p><footer>{quien ?? 'Administración'}{cuando ? ` · ${fechaCorta(cuando)}` : ''}</footer></blockquote>}
-            <div className="rc-acciones"><button type="button" className="btn-base btn-primary" onClick={() => onAbrirMedicion?.(id)}>Abrir y corregir <ArrowRight size={14} /></button></div>
-          </article>
-        ))}
-          </>
-        )}
       </div>
     </div>
   );

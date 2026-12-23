@@ -1,0 +1,161 @@
+/* =====================================================================
+   Sección «Seguimiento de proyectos e indicadores» en verde oscuro (mismo lenguaje que el panel del mapa y la vista
+   Ejecutiva: lienzo verde, tarjetas de vidrio, tinta clara). Solo tokens de styles/paleta.css; nada de color suelto.
+   Cubre: cabecera del módulo, navegación, «corte activo», la página de Indicadores (tabla + ficha) y el fondo de las
+   demás vistas (Tablero ampliado, Técnica), que conservan sus propias tarjetas.
+   ===================================================================== */
+.seguimiento {
+  --sg-fondo: color-mix(in srgb, var(--pal-verde, #235B4E) 22%, #000);
+  --sg-tinta: color-mix(in srgb, #fff 90%, var(--pal-beige, #D9C9A3));
+  --sg-tinta2: color-mix(in srgb, var(--sg-tinta) 72%, transparent);
+  --sg-tinta3: color-mix(in srgb, var(--sg-tinta) 54%, transparent);
+  --sg-beige: var(--pal-beige, #D9C9A3);
+  --sg-acento: color-mix(in srgb, var(--pal-verde-claro, #2A6F5C) 55%, #fff);
+  --sg-sobre: color-mix(in srgb, var(--pal-verde, #235B4E) 30%, #000);
+  --sg-borde: color-mix(in srgb, #fff 14%, transparent);
+  --sg-tarjeta: linear-gradient(145deg, color-mix(in srgb, #fff 8.5%, transparent), color-mix(in srgb, #fff 2.5%, transparent));
+  position: relative; isolation: isolate; overflow: clip;
+  max-width: none; margin: 0; min-height: calc(100vh - var(--alto-cabecera, 120px));
+  padding: 24px max(clamp(16px, 2.5vw, 40px), calc((100% - 1680px) / 2)) 40px;
+  background: radial-gradient(1200px 760px at 50% 30%, color-mix(in srgb, var(--pal-verde, #235B4E) 38%, #000), var(--sg-fondo));
+  color: var(--sg-tinta); font-family: var(--fuente-texto);
+}
+.seguimiento::before, .seguimiento::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; filter: blur(90px); pointer-events: none; }
+.seguimiento::before { width: 46%; aspect-ratio: 1; left: -8%; top: 0; background: rgba(var(--pal-verde-rgb, 35, 91, 78), .5); }
+.seguimiento::after { width: 36%; aspect-ratio: 1; right: -4%; bottom: -10%; background: rgba(var(--pal-verde-rgb, 35, 91, 78), .4); }
+
+/* Cabecera, navegación y corte */
+.seguimiento__antetitulo { color: var(--sg-acento); }
+.seguimiento__cabecera h1 { color: var(--sg-tinta); }
+.seguimiento__cabecera p { color: var(--sg-tinta2); }
+.seguimiento__vista { background: var(--sg-tarjeta); border-color: var(--sg-borde); color: var(--sg-tinta); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); }
+.seguimiento__vista:hover { border-color: color-mix(in srgb, var(--sg-acento) 70%, transparent); }
+.seguimiento__vista-icono { background: color-mix(in srgb, var(--sg-acento) 18%, transparent); color: var(--sg-acento); }
+.seguimiento__vista strong { color: var(--sg-tinta); }
+.seguimiento__vista small { color: var(--sg-tinta2); }
+.seguimiento__vista--activa { border-color: var(--sg-acento); box-shadow: 0 0 0 1px var(--sg-acento); background: linear-gradient(145deg, color-mix(in srgb, var(--sg-acento) 20%, transparent), color-mix(in srgb, #fff 3%, transparent)); }
+.seguimiento__vista--activa .seguimiento__vista-icono { background: var(--sg-acento); color: var(--sg-sobre); }
+.seguimiento__vista:focus-visible, .seguimiento a:focus-visible, .seguimiento button:focus-visible, .seguimiento tr:focus-visible { outline: 2px solid var(--sg-acento); outline-offset: 2px; }
+.corte { background: var(--sg-tarjeta); border-color: var(--sg-borde); }
+.corte__etiqueta { color: var(--sg-beige); }
+.corte li { background: color-mix(in srgb, #fff 8%, transparent); border-color: var(--sg-borde); color: var(--sg-tinta); }
+.corte li button { color: var(--sg-tinta2); }
+.corte li button:hover { background: color-mix(in srgb, #fff 14%, transparent); color: var(--sg-tinta); }
+.corte__limpiar { color: var(--sg-beige); }
+
+/* ---------- Página de Indicadores: tokens en tinta clara ---------- */
+.seguimiento .indicadores-page {
+  --text-primary: var(--sg-tinta); --text-secondary: var(--sg-tinta2); --border-color: var(--sg-borde);
+  --c-guinda: var(--sg-acento); --c-guinda-dk: var(--sg-beige); --c-gray-dk: var(--sg-tinta2); --c-gray-md: var(--sg-tinta3);
+  --c-verde: var(--sg-acento); --c-verde-dk: var(--sg-acento);
+  --mon-ink: var(--sg-tinta); --mon-linea: var(--sg-borde); --mon-fondo-sutil: transparent;
+  --pal-guinda-rgb: 255, 255, 255; /* los toques translúcidos de guinda pasan a blanco translúcido */
+  color: var(--sg-tinta);
+}
+.seguimiento .mon-cabecera h2 { color: var(--sg-tinta); }
+.seguimiento .mon-cabecera-hora strong { color: var(--sg-tinta); }
+.seguimiento .indicadores-error { color: var(--sem-osc-rezago); }
+
+.seguimiento .mon-kpi, .seguimiento .indicadores-page .mon-filtros {
+  background: var(--sg-tarjeta); border-color: var(--sg-borde); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent), 0 18px 40px -26px rgba(0, 0, 0, .7);
+  backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+.seguimiento .mon-kpi:hover { transform: none; }
+.seguimiento .mon-kpi-etiqueta { color: var(--sg-tinta2); }
+.seguimiento .mon-kpi-valor { color: var(--sg-tinta); }
+.seguimiento .mon-kpi-valor small { color: var(--sg-tinta3); }
+.seguimiento .mon-kpi-barra { background: color-mix(in srgb, #000 30%, transparent); }
+.seguimiento .mon-kpi-barra i { background: linear-gradient(90deg, var(--sg-acento), color-mix(in srgb, var(--sg-acento) 60%, #fff)); }
+
+.seguimiento .mon-mir-chip { background: color-mix(in srgb, #fff 6%, transparent); border-color: var(--sg-borde); color: var(--sg-tinta2); min-height: 44px; }
+.seguimiento .mon-mir-chip b { background: color-mix(in srgb, #fff 12%, transparent); color: var(--sg-tinta); }
+.seguimiento .mon-mir-chip:hover { border-color: var(--sg-acento); color: var(--sg-tinta); }
+.seguimiento .mon-mir-chip.activa { background: color-mix(in srgb, var(--sg-acento) 24%, transparent); border-color: var(--sg-acento); color: var(--sg-tinta); }
+.seguimiento .mon-mir-chip.activa b { background: color-mix(in srgb, var(--sg-acento) 40%, transparent); color: var(--sg-tinta); }
+
+.seguimiento .indicadores-page .mon-filtros label { color: var(--sg-tinta2); }
+.seguimiento .indicadores-page .mon-filtros input, .seguimiento .indicadores-page .mon-filtros select {
+  min-height: 44px; background: color-mix(in srgb, #000 24%, transparent); border-color: var(--sg-borde); color: var(--sg-tinta); color-scheme: dark;
+}
+.seguimiento .indicadores-page .mon-filtros input::placeholder { color: var(--sg-tinta3); }
+.seguimiento .indicadores-page .mon-buscar .capa-buscador svg { color: var(--sg-tinta3); }
+.seguimiento .indicadores-page .mon-interruptor { color: var(--sg-tinta) !important; min-height: 44px; }
+.seguimiento .indicadores-page .mon-interruptor-pista { background: color-mix(in srgb, #fff 22%, transparent); }
+.seguimiento .indicadores-page .mon-interruptor input:checked + .mon-interruptor-pista { background: var(--sg-acento); }
+.seguimiento .mon-limpiar { color: var(--sg-beige); min-height: 44px; }
+.seguimiento .mon-limpiar:hover { background: color-mix(in srgb, #fff 10%, transparent); }
+.seguimiento .mon-conteo { color: var(--sg-tinta2); }
+.seguimiento .mon-conteo strong { color: var(--sg-tinta); }
+
+/* Tabla */
+.seguimiento .indicadores-scroll { background: var(--sg-tarjeta); border-color: var(--sg-borde); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent), 0 18px 40px -26px rgba(0, 0, 0, .7); }
+.seguimiento .indicadores-tabla th { color: var(--sg-beige); background: color-mix(in srgb, var(--pal-verde, #235B4E) 36%, #000); border-bottom: 1px solid var(--sg-borde); }
+.seguimiento .indicadores-tabla td { color: var(--sg-tinta); border-bottom-color: color-mix(in srgb, #fff 8%, transparent); }
+.seguimiento .indicadores-tabla tbody tr.clic:hover { background: color-mix(in srgb, #fff 7%, transparent); }
+.seguimiento .indicadores-tabla tbody tr.clic:hover td:first-child { box-shadow: inset 3px 0 0 var(--sg-beige); }
+.seguimiento .indicadores-tabla tbody tr.activa { background: color-mix(in srgb, var(--sg-acento) 14%, transparent); }
+.seguimiento .indicadores-tabla tbody tr.activa td:first-child { box-shadow: inset 3px 0 0 var(--sg-acento); }
+.seguimiento .mon-id { color: var(--sg-beige); background: color-mix(in srgb, var(--sg-beige) 12%, transparent); border-color: color-mix(in srgb, var(--sg-beige) 30%, transparent); }
+.seguimiento .mon-eje { color: var(--sg-tinta); background: color-mix(in srgb, #fff 12%, transparent); }
+.seguimiento .mon-eje.principal { color: var(--sg-sobre); background: var(--sg-acento); }
+.seguimiento .mon-mir-etiqueta { color: var(--sg-tinta2); }
+.seguimiento .mon-tend.sube { color: var(--sem-osc-en-meta); }
+.seguimiento .mon-tend.baja { color: var(--sem-osc-atencion); }
+.seguimiento .mon-nulo { color: var(--sg-tinta3); }
+.seguimiento .mon-chip { color: var(--sg-tinta); background: color-mix(in srgb, var(--sg-acento) 16%, transparent); }
+.seguimiento .mon-chip--origen { color: var(--sg-sobre); background: var(--sg-acento); }
+.seguimiento .mon-ficha.ok { color: var(--sem-osc-en-meta); background: color-mix(in srgb, var(--sem-osc-en-meta) 16%, transparent); }
+.seguimiento .mon-ficha.pend { color: var(--sem-osc-atencion); background: color-mix(in srgb, var(--sem-osc-atencion) 16%, transparent); }
+.seguimiento .mon-vacio td { color: var(--sg-tinta2); }
+.seguimiento .indicadores-page .semaforo-chip {
+  color: var(--sg-tinta); background: color-mix(in srgb, var(--sem, #9ca3af) 18%, transparent); border-color: color-mix(in srgb, var(--sem, #9ca3af) 50%, transparent);
+}
+.seguimiento .mon-kpi.sk, .seguimiento .mon-fila-sk { background: linear-gradient(100deg, color-mix(in srgb, #fff 6%, transparent) 30%, color-mix(in srgb, #fff 12%, transparent) 50%, color-mix(in srgb, #fff 6%, transparent) 70%) 0 0 / 300% 100%; }
+
+/* Ficha del indicador (ventana emergente) */
+.seguimiento .ficha-fondo { background: color-mix(in srgb, #000 62%, transparent); }
+.seguimiento .ficha-indicador {
+  background: color-mix(in srgb, var(--pal-verde, #235B4E) 40%, #000); border-color: var(--sg-borde); color: var(--sg-tinta);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent), 0 28px 70px -20px rgba(0, 0, 0, .8);
+}
+.seguimiento .ficha-indicador .panel-detalle-header { background: transparent; border-bottom: 1px solid var(--sg-borde) !important; }
+.seguimiento .ficha-indicador .panel-detalle-header h3 { color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .panel-detalle-sup { color: var(--sg-beige); }
+.seguimiento .ficha-indicador .panel-detalle-cerrar { min-width: 44px; min-height: 44px; color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .panel-detalle-cerrar:hover { background: color-mix(in srgb, #fff 12%, transparent); color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .panel-detalle-cuerpo { background: transparent; }
+.seguimiento .ficha-indicador .dato { background: color-mix(in srgb, #fff 6%, transparent); border-color: var(--sg-borde); color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .dato-etiqueta { color: var(--sg-beige); }
+.seguimiento .ficha-indicador .dato-valor { color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .text-muted { color: var(--sg-tinta2); }
+.seguimiento .ficha-indicador .tabla-sesim th { background: color-mix(in srgb, #000 30%, transparent); color: var(--sg-beige); }
+.seguimiento .ficha-indicador .tabla-sesim td { color: var(--sg-tinta); border-bottom-color: color-mix(in srgb, #fff 10%, transparent); }
+.seguimiento .ficha-indicador .capa-modal-lista a { color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .capa-modal-lista a:hover { color: var(--sg-acento); }
+.seguimiento .ficha-indicador .btn-primary { background: var(--sg-acento); border-color: var(--sg-acento); color: var(--sg-sobre); }
+.seguimiento .ficha-indicador .btn-secondary { background: color-mix(in srgb, #fff 8%, transparent); border-color: var(--sg-borde); color: var(--sg-tinta); }
+.seguimiento .ficha-indicador .btn-base { min-height: 44px; }
+
+@media (max-width: 760px) {
+  .seguimiento { padding: 20px 16px 32px; }
+  .seguimiento .indicadores-tabla tbody tr.clic { background: var(--sg-tarjeta); border-color: var(--sg-borde); }
+  .seguimiento .indicadores-tabla tbody tr.activa { background: color-mix(in srgb, var(--sg-acento) 16%, transparent); border-color: var(--sg-acento); }
+  .seguimiento .indicadores-tabla td::before { color: var(--sg-tinta3); }
+  .seguimiento .indicadores-scroll { background: transparent; border: 0; box-shadow: none; }
+}
+@media (max-width: 900px) {
+  .seguimiento .ficha-indicador { background: color-mix(in srgb, var(--pal-verde, #235B4E) 40%, #000); }
+}
+
+/* Lectura: texto a la izquierda y sin cortar palabras con guiones (la tabla es angosta y el texto justificado se abre) */
+.seguimiento, .seguimiento * { text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+.seguimiento .indicadores-tabla td[data-label='Sector'] { min-width: 170px; }
+.seguimiento .indicadores-tabla th { text-align: left; }
+
+/* La vista Técnica conserva su diseño propio (tarjetas claras); sobre el lienzo verde va dentro de una hoja para que todo su texto se lea. */
+.seguimiento .seguimiento-tablero > .tablero {
+  max-width: none; margin: 14px 0 0; padding: 20px clamp(12px, 2vw, 24px) 28px; border-radius: 20px;
+  background: var(--bg-color); color: var(--text-primary);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .7);
+}
+.seguimiento .seguimiento-tablero > .tablero :focus-visible { outline-color: var(--pal-verde, #235B4E); }

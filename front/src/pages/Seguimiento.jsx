@@ -1,17 +1,17 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { BarChart3, ListChecks, FolderKanban, X, Activity } from 'lucide-react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { BarChart3, ListChecks, X, Activity } from 'lucide-react';
 import { useCatalogo } from '../lib/sesim/useCatalogo';
 import { useFiltros, filtrosActivos } from '../lib/sesim/filtrosGlobales';
 import { RUTAS } from '../lib/rutas';
 import './Seguimiento.css';
+import './SeguimientoVerde.css';
 
 const SUBMODULOS = [
   { a: RUTAS.indicadores, icono: ListChecks, titulo: 'Indicadores', texto: 'Fichas, trazabilidad y semáforo' },
   { a: RUTAS.tablero, icono: BarChart3, titulo: 'Tablero', texto: 'KPI, mapa, gráficas y comparativos' },
-  { a: RUTAS.proyectos, icono: FolderKanban, titulo: 'Proyectos y reportes', texto: 'Cartera, series y datos integrados' },
 ];
 
-/** Resumen legible del corte compartido por las tres vistas, con acceso directo a quitar cada filtro. */
+/** Resumen legible del corte compartido por las vistas, con acceso directo a quitar cada filtro. */
 function ResumenCorte() {
   const { filtros, fijar, comparar, reiniciar } = useFiltros();
   const { datos } = useCatalogo(['unidad_territorial', 'periodo', 'eje_tematico']);
@@ -49,15 +49,19 @@ function ResumenCorte() {
 }
 
 /**
- * Módulo «Seguimiento de proyectos e indicadores»: una sola cabecera y navegación para
- * Indicadores, Tablero y Proyectos, que comparten el estado global de filtros.
+ * Módulo «Seguimiento de indicadores»: una sola cabecera y navegación para
+ * Indicadores y Tablero, que comparten el estado global de filtros.
  */
 export default function Seguimiento() {
+  const { pathname } = useLocation();
+  // En el tablero (una sola pantalla) la cabecera se compacta: título y vistas en una línea, sin «corte activo» (la Ejecutiva ya muestra sus filtros).
+  const enTablero = pathname === RUTAS.tablero || pathname.startsWith(`${RUTAS.tablero}/`);
   return (
-    <div className="seguimiento">
+    <div className={`seguimiento${enTablero ? ' seguimiento--tablero' : ''}`}>
+      <div className="seguimiento__barra">
       <header className="seguimiento__cabecera">
         <span className="seguimiento__antetitulo"><Activity size={13} aria-hidden="true" /> Seguimiento</span>
-        <h1>Seguimiento de proyectos e indicadores</h1>
+        <h1>Seguimiento de indicadores</h1>
         <p>Resultados publicados y validados del SESIM. Los filtros que elija se conservan al cambiar de vista.</p>
       </header>
 
@@ -72,8 +76,9 @@ export default function Seguimiento() {
           </NavLink>
         ))}
       </nav>
+      </div>
 
-      <ResumenCorte />
+      {!enTablero && <ResumenCorte />}
 
       <Outlet />
     </div>

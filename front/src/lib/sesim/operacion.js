@@ -23,27 +23,14 @@
  */
 import { useSyncExternalStore } from 'react';
 import { uuid, PERFILES, perfilCanonico } from './sesion';
+import { ESTADOS, ETIQUETA_ESTADO, COLOR_ESTADO } from './estadosMedicion';
 
 const CLAVE = 'sesim_operacion_v2';
 
 /** false = mediciones, evidencias, dictámenes e invitaciones siguen en localStorage (Ciclos 4 a 8 las conectan). */
 export const OPERACION_CONECTADA = false;
 
-export const ESTADOS = ['borrador', 'revision', 'rechazado', 'vigente_admin', 'vigente_publico'];
-export const ETIQUETA_ESTADO = {
-  borrador: 'Borrador',
-  revision: 'En revisión',
-  rechazado: 'Rechazado',
-  vigente_admin: 'Validado (uso interno)',
-  vigente_publico: 'Publicado',
-};
-export const COLOR_ESTADO = {
-  borrador: '#AB9470',
-  revision: '#235B4E',
-  rechazado: '#EF4444',
-  vigente_admin: '#0E6EC5',
-  vigente_publico: '#10B981',
-};
+export { ESTADOS, ETIQUETA_ESTADO, COLOR_ESTADO };
 
 const ADMINS = ['administrador', 'administrador_titular'];
 

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import initSqlJs from 'sql.js';
 import { analizarColumnas, detalleColumna } from '../src/components/perfiles/capturista/categoriasArchivo.js';
@@ -90,7 +91,7 @@ test('el valor que calcula SQLite es el mismo que valorCategoria de JavaScript, 
 });
 
 // ---- el servicio (Python) cuenta igual que el navegador ----
-const RAIZ = new URL('../../', import.meta.url).pathname;
+const RAIZ = fileURLToPath(new URL('../../', import.meta.url));
 const PY = `
 import sys, json, sqlite3
 sys.path.insert(0, sys.argv[2])

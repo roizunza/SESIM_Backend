@@ -94,3 +94,11 @@
 .trz h3, .trz h4 { text-align: left; }
 .trz-kpis .trz-kpis__fecha { font-size: 1rem; padding-top: 5px; }
 .trz-riel { scrollbar-width: thin; }
+
+/* Auditor: expediente del elemento (R2) */
+.trz-exp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed currentColor; }
+.trz-exp__tit { font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; margin-right: 4px; }
+.trz-exp__btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1.5px solid currentColor; background: transparent; color: inherit; font: 700 .85rem var(--fuente-texto, inherit); cursor: pointer; }
+.trz-exp__btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.trz-exp__btn:disabled { opacity: .55; cursor: not-allowed; }
+.trz-exp__aviso { flex-basis: 100%; margin: 0; font-size: .8rem; line-height: 1.4; }

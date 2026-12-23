@@ -1,0 +1,31 @@
+/* Bloque 2 · RIEL siempre visible + MESA DE TRABAJO al lado (Administrador y Titular). Solo variables del repo. */
+.dashboard-fullscreen-container.cap-contenedor.adm-contenedor { --adm-riel: 76px; --adm-mesa: 360px; --cap-ancho: calc(var(--adm-riel) + var(--cap-margen) + var(--adm-mesa)); }
+.dashboard-fullscreen-container.cap-contenedor--riel.adm-contenedor { --cap-ancho: var(--adm-riel); }
+@media (max-width: 1100px) { .dashboard-fullscreen-container.cap-contenedor.adm-contenedor { --adm-mesa: 324px; } }
+
+.cap-barra.adm-riel { width: var(--adm-riel, 76px); flex: none; gap: 10px; padding: 14px 0; }
+.adm-riel__grupo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.cap-barra.adm-mesa { width: var(--adm-mesa, 360px); flex: none; }
+.adm-mesa .cap-cola { padding-top: 0; }
+.adm-mesa__cuerpo { border-radius: 16px 16px 16px 16px; margin-bottom: var(--cap-margen); }
+
+/* Pantallas bajas: el riel cabe entero sin recortes */
+@media (max-height: 760px) {
+  .adm-riel .cap-riel__btn, .cap-barra.adm-riel .cap-insignia { width: 42px; height: 42px; }
+  .cap-barra.adm-riel { gap: 6px; padding: 10px 0; }
+  .adm-riel__grupo { gap: 6px; }
+}
+
+/* Celular: cajón con las entradas en una franja y la mesa debajo */
+@media (max-width: 820px) {
+  .cap-barra.adm-movil { width: min(92vw, 372px); }
+  .adm-riel--franja { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px 14px 4px; }
+  .adm-riel--franja .adm-riel__grupo { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .adm-riel--franja .cap-riel__sep { display: none; }
+  .adm-riel--franja .cap-riel__btn { width: 44px; height: 44px; flex: none; }
+}
+
+/* La ficha del instrumento, igual que la del indicador: en celular ocupa todo el contenedor, por encima del botón «Mi panel» y por debajo del panel lateral */
+@media (max-width: 820px) {
+  .cap-contenedor .modal-drawer.dc-flotante[aria-label="Instrumento"] { z-index: 1400; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: auto; border-radius: 0; }
+}

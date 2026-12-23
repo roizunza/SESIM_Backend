@@ -1,5 +1,5 @@
 import React from 'react';
-import { ESTADOS, ETIQUETA_ESTADO, COLOR_ESTADO } from '../../../lib/sesim/operacion';
+import { ESTADOS, ETIQUETA_ESTADO, COLOR_ESTADO } from '../../../lib/sesim/estadosMedicion';
 import { nombreUnidad } from './formato';
 import './Comun.css';
 

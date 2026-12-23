@@ -1,7 +1,7 @@
 import React from 'react';
 import { X, Activity, MapPinned, Gauge } from 'lucide-react';
 import { COLORES_SEMAFORO } from '../../../lib/sesim/semaforo';
-import { ETIQUETA_ESTADO, COLOR_ESTADO, ESTADOS } from '../../../lib/sesim/operacion';
+import { ETIQUETA_ESTADO, COLOR_ESTADO, ESTADOS } from '../../../lib/sesim/estadosMedicion';
 import '../comun/Comun.css';
 
 /**
