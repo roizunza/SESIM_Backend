@@ -135,10 +135,20 @@ begin
   perform pg_temp.reg('H1.10 La lectura no cambia: el Titular ve a los 6, el Capturista solo su fila', n = 6 and n2 = 1, n || '/' || n2);
   perform pg_temp.yo(ca);
   perform pg_temp.reg('H1.11 api.mi_perfil sigue devolviendo la fila propia', pg_temp.cuenta('select 1 from api.mi_perfil') = 1, '');
+  -- El hook de GoTrue corre como supabase_auth_admin. No se hace SET ROLE a ese rol: en el ambiente real quien corre las pruebas
+  -- (postgres) no es superusuario y no es miembro de supabase_auth_admin (42501). Se comprueba por catalogo lo que el hook necesita:
+  -- usar el esquema, ejecutar el hook, leer core.perfil (privilegio + politica de solo lectura de la 125) y NO poder modificarlo.
   perform pg_temp.sin_identidad();
-  execute 'set local role supabase_auth_admin';
-  n := pg_temp.cuenta('select 1 from core.perfil');
-  perform pg_temp.reg('H1.12 El hook de GoTrue (supabase_auth_admin) sigue leyendo el rol', n = 6, n::text);
+  perform pg_temp.reg('H1.12 El hook de GoTrue (supabase_auth_admin) sigue pudiendo leer el rol: usa core, ejecuta el hook, lee core.perfil con su politica',
+    has_schema_privilege('supabase_auth_admin', 'core', 'usage')
+    and has_function_privilege('supabase_auth_admin', 'core.custom_access_token_hook(jsonb)', 'execute')
+    and has_table_privilege('supabase_auth_admin', 'core.perfil', 'select')
+    and exists (select 1 from pg_policies where schemaname = 'core' and tablename = 'perfil' and cmd = 'SELECT'
+                  and 'supabase_auth_admin' = any (roles)), '');
+  perform pg_temp.reg('H1.12b ...y supabase_auth_admin no puede modificar perfil (ni UPDATE, ni INSERT, ni DELETE)',
+    not has_table_privilege('supabase_auth_admin', 'core.perfil', 'update')
+    and not has_table_privilege('supabase_auth_admin', 'core.perfil', 'insert')
+    and not has_table_privilege('supabase_auth_admin', 'core.perfil', 'delete'), '');
 
   perform pg_temp.yo(ti);
   r := pg_temp.intenta(format($q$select api.fn_dar_de_baja_usuario(%L)$q$, cb));
