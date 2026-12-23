@@ -36,6 +36,7 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
   const refresh = new Map();
   const bitacora = [];
   const invitaciones = [];
+  const recuperaciones = new Map(); // correo -> { token, redirect_to } (el «correo» de recuperación de la demostración)
   const diasInhabiles = [];
   const dictamenes = [];
   const bitacoraOperativa = [];
@@ -101,6 +102,10 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) return { status: 400, cuerpo: { code: '22023', message: `El correo "${p_correo}" no es válido.` } };
       if (!ROLES.includes(p_rol)) return { status: 400, cuerpo: { code: '22023', message: 'El perfil no es válido.' } };
       if (usuarios.has(correo)) return { status: 400, cuerpo: { code: '23505', message: 'Ya existe una cuenta con ese correo.' } };
+      // Igual que api.fn_emitir_invitacion (migración 224): una sola invitación vigente por correo.
+      if (invitaciones.some((i) => i.correo_destino === correo && estadoInvitacion(i) === 'vigente')) {
+        return { status: 400, cuerpo: { code: '23505', message: `Ya hay una invitacion vigente para ${correo}; revocala antes de emitir otra.` } };
+      }
       const token = crypto.randomBytes(24).toString('base64url');
       const inv = {
         id: crypto.randomUUID(), rol: p_rol, correo_destino: correo, id_usuario_emisor: yo.id,
@@ -193,7 +198,7 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
     const json = (st, o) => { res.statusCode = st; res.setHeader('content-type', 'application/json'); res.end(o === undefined ? '' : JSON.stringify(o)); };
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('access-control-allow-headers', '*');
-    res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,OPTIONS');
+    res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,PUT,OPTIONS');
     if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
     const cuerpo = req.method === 'GET' ? {} : await leerCuerpo(req);
     const bearer = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
@@ -227,6 +232,15 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       return json(201, { id_usuario: u.id, id_perfil: u.id.slice(0, 8) });
     }
 
+    // ---- Solo demostración: lo que llegaría por correo al pedir la recuperación de contraseña ----
+    if (ruta === '/__demo/recuperacion' && req.method === 'GET') {
+      const r = recuperaciones.get(String(url.searchParams.get('correo') ?? '').toLowerCase());
+      if (!r) return json(404, { detalle: 'No hay correo de recuperación para esa cuenta.' });
+      const ahora = Math.floor(Date.now() / 1000);
+      const fragmento = `access_token=${r.token}&expires_in=${expiraEn}&expires_at=${ahora + expiraEn}&refresh_token=demo&token_type=bearer&type=recovery`;
+      return json(200, { redirect_to: r.redirect_to, fragmento });
+    }
+
     // ---- GoTrue y PostgREST: exigen la apikey pública ----
     if (req.headers.apikey !== anonKey) return json(401, { message: 'No API key found in request' });
 
@@ -250,9 +264,33 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       }
       return json(400, { msg: 'unsupported_grant_type' });
     }
+    // Recuperación de contraseña: como GoTrue, responde 200 exista o no la cuenta (no revela si existe).
+    if (ruta === '/auth/v1/recover' && req.method === 'POST') {
+      const correo = String(cuerpo.email ?? '').trim().toLowerCase();
+      const u = usuarios.get(correo);
+      if (u?.activo) {
+        const ahora = Math.floor(Date.now() / 1000);
+        const token = firmar({ sub: u.id, email: correo, role: 'authenticated', aud: 'authenticated', recuperacion: true, iat: ahora, exp: ahora + expiraEn });
+        recuperaciones.set(correo, { token, redirect_to: url.searchParams.get('redirect_to') });
+      }
+      return json(200, {});
+    }
+    // Contraseña nueva con el token de recuperación (de un solo uso) o con una sesión normal.
+    if (ruta === '/auth/v1/user' && req.method === 'PUT') {
+      const p = claims && porId(claims.sub);
+      const vigente = claims?.recuperacion ? [...recuperaciones.values()].some((r) => r.token === bearer) : !!p;
+      if (!p || !vigente) return json(401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' });
+      const nueva = String(cuerpo.password ?? '');
+      if (nueva.length < 6) return json(422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.' });
+      if (nueva === p[1].password) return json(422, { code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' });
+      p[1].password = nueva;
+      registrar('cambio_contrasena', p[1], p[1]);
+      return json(200, { id: p[1].id, email: p[0] });
+    }
     if (ruta === '/auth/v1/logout') {
       if (!claims) return json(401, { message: 'invalid JWT' });
-      for (const [rt, id] of refresh) if (id === claims.sub) refresh.delete(rt);
+      if (!claims.recuperacion) for (const [rt, id] of refresh) if (id === claims.sub) refresh.delete(rt);
+      for (const [c, r] of recuperaciones) if (r.token === bearer) recuperaciones.delete(c); // la sesión de recuperación se revoca
       res.statusCode = 204;
       return res.end();
     }

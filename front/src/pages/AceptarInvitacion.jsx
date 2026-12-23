@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { invitacionVigente, canjearInvitacion } from '../lib/sesim/catalogoApi';
 import { PERFILES } from '../lib/sesim/sesion';
+import { validarContrasenaNueva } from '../lib/sesim/recuperacion';
 import './AceptarInvitacion.css';
 
 /**
@@ -32,8 +33,8 @@ export default function AceptarInvitacion() {
   const enviar = async (e) => {
     e.preventDefault();
     setError('');
-    if (password.length < 10) return setError('La contraseña debe tener al menos 10 caracteres.');
-    if (password !== repite) return setError('Las contraseñas no coinciden.');
+    const falla = validarContrasenaNueva(password, repite); // misma regla que /restablecer-contrasena: mínimo 10 caracteres y coincidencia
+    if (falla) return setError(falla);
     setOcupado(true);
     try {
       await canjearInvitacion({ token, password, nombre: nombre.trim() });

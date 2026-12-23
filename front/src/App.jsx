@@ -7,6 +7,7 @@ import Inicio from './pages/Inicio';
 import MapViewer from './components/geovisor/MapViewer';
 import MonitoreoIndicadores from './pages/MonitoreoIndicadores';
 import Administracion from './pages/Administracion';
+import RestablecerContrasena from './pages/RestablecerContrasena';
 import EstadoCarga from './components/plataforma/EstadoCarga';
 import Redirigir from './components/plataforma/Redirigir';
 import RutaInstitucional from './components/plataforma/RutaInstitucional';
@@ -61,6 +62,7 @@ function App() {
           <Route path="*" element={<Redirigir a={RUTAS.indicadores} />} /> {/* ruta desconocida dentro de Seguimiento: vuelve al inicio del módulo */}
         </Route>
         <Route path="admin" element={<Administracion />} />
+        <Route path="restablecer-contrasena" element={<RestablecerContrasena />} /> {/* destino del enlace de recuperación de contraseña (GoTrue) */}
         <Route path="*" element={<PaginaNoEncontrada />} /> {/* cualquier otra dirección que no existe: página 404 */}
       </Route>
 

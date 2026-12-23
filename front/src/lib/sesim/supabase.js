@@ -13,6 +13,8 @@
  *   VITE_PROCESOS_URL       base de servicio-procesos ("/procesos")
  */
 
+import { clasificarFallaSolicitud, clasificarFallaRestablecer } from './recuperacion.js';
+
 export const ROLES = ['capturista', 'administrador', 'administrador_titular', 'auditor'];
 const CLAVE = 'sesim_auth';
 const MARGEN_SEG = 30;
@@ -421,6 +423,36 @@ export function crearCliente({
     return `${base}/storage/v1${rel.startsWith('/') ? '' : '/'}${rel}`;
   }
 
+
+  /**
+   * Recuperación de contraseña (GoTrue). Pide el correo de recuperación; `redirectTo` es la dirección a la que GoTrue
+   * regresa a la persona (debe estar en su lista de redirecciones permitidas). Un correo que no existe responde 200
+   * igual, así que aquí no hay forma de saber si la cuenta existe.
+   */
+  async function solicitarRecuperacion(correo, redirectTo) {
+    exigirConfig();
+    const q = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : '';
+    const r = await pedir(`/auth/v1/recover${q}`, { metodo: 'POST', cuerpo: { email: String(correo).trim() } });
+    if (r.ok) return true;
+    const f = clasificarFallaSolicitud(r);
+    throw new ErrorSesim(f.mensaje, { status: r.status, codigo: f.codigo });
+  }
+
+  /**
+   * Fija la nueva contraseña con el token de la sesión de recuperación (PUT /auth/v1/user) y revoca esa sesión.
+   * El token NO se guarda como sesión de SESIM: la persona vuelve a iniciar sesión con su contraseña nueva.
+   */
+  async function restablecerContrasena(accessToken, password) {
+    exigirConfig();
+    const r = await pedir('/auth/v1/user', { metodo: 'PUT', cuerpo: { password }, token: accessToken });
+    if (!r.ok) {
+      const f = clasificarFallaRestablecer(r);
+      throw new ErrorSesim(f.mensaje, { status: r.status, codigo: f.codigo });
+    }
+    await cerrarToken(accessToken);
+    return true;
+  }
+
   return {
     configurado,
     autenticar,
@@ -437,6 +469,8 @@ export function crearCliente({
     procesos,
     procesosArchivo,
     procesosPublico,
+    solicitarRecuperacion,
+    restablecerContrasena,
     altaUsuario,
     cambiarActivo,
     subirObjeto,

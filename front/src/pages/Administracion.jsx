@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
-import { Eye, EyeOff, User } from 'lucide-react';
-import { autenticar, activarSesion, descartarCandidata, useSesion, useVerificandoSesion } from '../lib/sesim/sesion';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams, Navigate } from 'react-router-dom';
+import { ArrowLeft, Eye, EyeOff, User } from 'lucide-react';
+import { autenticar, activarSesion, descartarCandidata, solicitarRecuperacion, useSesion, useVerificandoSesion } from '../lib/sesim/sesion';
+import { MENSAJE_SOLICITUD_NEUTRO, correoValido } from '../lib/sesim/recuperacion';
+import { RUTAS } from '../lib/rutas';
 import { MODO_DEMOSTRACION } from '../lib/modo';
 import StreetLinesBackground from '../components/plataforma/StreetLinesBackground';
 import './Administracion.css';
@@ -10,7 +12,9 @@ import './Administracion.css';
  * Inicio de sesión REAL: correo y contraseña se validan contra GoTrue
  * (Supabase Auth) y el rol sale de la base (`api.mi_perfil`), no de la
  * contraseña ni de lo que escriba el usuario. Las cuentas las da de alta el
- * Administrador Titular (alta directa); nadie se auto-registra.
+ * Administrador Titular (invitación por enlace); nadie se auto-registra.
+ * «¿Olvidaste tu contraseña?» pide a GoTrue el correo de recuperación (misma respuesta exista o no la cuenta);
+ * el enlace del correo llega a /restablecer-contrasena.
  *
  * Orden: 1) se validan credenciales y perfil; 2) se muestran las políticas de
  * uso; 3) solo al ACEPTAR se activa la sesión. Cancelar revoca la sesión
@@ -25,9 +29,20 @@ const Administracion = () => {
   const [candidata, setCandidata] = useState(null);
   const [error, setError] = useState('');
 
+  const [params, setParams] = useSearchParams();
+  const [vista, setVista] = useState(() => (params.get('recuperar') ? 'recuperar' : 'acceso')); // acceso | recuperar | enviada
+  const [aviso, setAviso] = useState('');
+
   const navigate = useNavigate();
   const sesion = useSesion();
   const verificando = useVerificandoSesion();
+
+  // Llegada desde /restablecer-contrasena (?restablecida=1: contraseña ya cambiada; ?recuperar=1: pedir un enlace nuevo):
+  // se avisa o se abre el formulario una sola vez y se limpia la dirección.
+  useEffect(() => {
+    if (params.get('restablecida')) setAviso('Su contraseña se cambió correctamente. Inicie sesión con la contraseña nueva.');
+    if (params.get('restablecida') || params.get('recuperar')) setParams({}, { replace: true });
+  }, [params, setParams]);
 
   if (verificando) return <p role="status" style={{ padding: 24 }}>Verificando sesión…</p>;
   // Ya hay sesión válida: no se vuelve a mostrar el formulario.
@@ -39,6 +54,24 @@ const Administracion = () => {
     setEnviando(true);
     try {
       setCandidata(await autenticar(email, password));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const abrirRecuperar = () => { setError(''); setAviso(''); setVista('recuperar'); };
+  const volverAlAcceso = () => { setError(''); setVista('acceso'); };
+
+  const enviarRecuperacion = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!correoValido(email)) return setError('Escriba un correo electrónico válido.');
+    setEnviando(true);
+    try {
+      await solicitarRecuperacion(email);
+      setVista('enviada'); // mensaje neutro: no dice si el correo existe
     } catch (err) {
       setError(err.message);
     } finally {
@@ -68,7 +101,47 @@ const Administracion = () => {
         <StreetLinesBackground factorZoom={1.05} colorBase={[184, 186, 190]} colorPulso={[120, 124, 130]} alphaBase={0.45} grosor={1.5} origen={[-90.535, 19.845]} duracionOla={11} />
       </div>
       <div className="admin-login-card">
+        {vista === 'recuperar' && (
+          <>
+            <h1 className="admin-login-title">Recuperar contraseña</h1>
+            <form className="admin-login-form" onSubmit={enviarRecuperacion} noValidate>
+              <p className="admin-login-ayuda admin-login-explica">Escriba el correo de su cuenta y le enviaremos un enlace para elegir una contraseña nueva.</p>
+              <div className="form-group">
+                <label htmlFor="correo-recuperacion">Correo electrónico</label>
+                <div className="password-input-wrapper">
+                  <input
+                    type="email"
+                    id="correo-recuperacion"
+                    className="form-input"
+                    placeholder="nombre@campeche.gob.mx"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <span className="admin-icono-campo" aria-hidden="true"><User size={18} /></span>
+                </div>
+              </div>
+              {error && <p className="admin-login-error" role="alert">{error}</p>}
+              <button type="submit" className="admin-login-submit" disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar enlace'}</button>
+              <button type="button" className="admin-login-link" onClick={volverAlAcceso}><ArrowLeft size={14} aria-hidden="true" /> Regresar a iniciar sesión</button>
+            </form>
+          </>
+        )}
+
+        {vista === 'enviada' && (
+          <>
+            <h1 className="admin-login-title">Revise su correo</h1>
+            <div className="admin-login-form">
+              <p className="admin-login-exito" role="status">{MENSAJE_SOLICITUD_NEUTRO}</p>
+              <button type="button" className="admin-login-submit" onClick={volverAlAcceso}>Regresar a iniciar sesión</button>
+              <button type="button" className="admin-login-link" onClick={abrirRecuperar}>Usar otro correo</button>
+            </div>
+          </>
+        )}
+
+        {vista === 'acceso' && (<>
         <h1 className="admin-login-title">Inicio de sesión</h1>
+        {aviso && <p className="admin-login-exito" role="status">{aviso}</p>}
 
         <form className="admin-login-form" onSubmit={handleSubmit}>
           <div className="form-group">
@@ -112,6 +185,8 @@ const Administracion = () => {
             </div>
           </div>
 
+          <button type="button" className="admin-login-link admin-login-olvido" onClick={abrirRecuperar}>¿Olvidaste tu contraseña?</button>
+
           {error && <p className="admin-login-error" role="alert">{error}</p>}
 
           <button type="submit" className="admin-login-submit" disabled={enviando}>
@@ -123,6 +198,7 @@ const Administracion = () => {
             </p>
           )}
         </form>
+        </>)}
       </div>
 
       {/* Renderizado condicional del modal de politicas */}

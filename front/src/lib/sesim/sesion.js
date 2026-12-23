@@ -14,6 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import { marcarEntrada, consumirEntrada } from './entradaSesion';
 import { backend } from './supabase';
+import { urlRestablecer } from './recuperacion.js';
 import { RUTAS } from '../rutas';
 
 export const PERFILES = {
@@ -105,6 +106,15 @@ export function uuid() {
 
 /** Paso 1 del acceso: valida correo y contraseña contra GoTrue y el perfil contra la base. No activa la sesión. */
 export const autenticar = (correo, password) => backend.autenticar(correo, password);
+
+/**
+ * Recuperación de contraseña por correo (GoTrue). La respuesta es la misma exista o no la cuenta, para no revelarlo;
+ * el enlace del correo regresa a /restablecer-contrasena (esa dirección debe estar permitida en GoTrue).
+ */
+export const solicitarRecuperacion = (correo) => backend.solicitarRecuperacion(correo, urlRestablecer(globalThis.location?.origin));
+
+/** Fija la contraseña nueva con el token del enlace de recuperación. No inicia sesión ni guarda ese token. */
+export const restablecerContrasena = (accessToken, password) => backend.restablecerContrasena(accessToken, password);
 
 /** Paso 2: activa la sesión ya validada (tras aceptar las políticas de uso). */
 export function activarSesion(candidata) {

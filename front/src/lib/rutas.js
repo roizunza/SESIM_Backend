@@ -9,6 +9,8 @@ export const RUTAS = {
   tablero: '/seguimiento/tablero',
   tableroTecnico: '/seguimiento/tablero/tecnica',
   acceso: '/admin',
+  /** Destino del enlace de recuperación de contraseña que envía GoTrue (debe estar en su lista de redirecciones permitidas). */
+  restablecer: '/restablecer-contrasena',
   /** Mapa institucional (Administrador, Titular, Auditor, Capturista): el cajón «Seguimiento» vive aquí. */
   mapaInstitucional: '/admin-visor',
 };

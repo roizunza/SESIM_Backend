@@ -32,7 +32,7 @@ function useTonoOscuro() {
 /** Páginas sin el aviso largo al pie: el geovisor y toda la sección Seguimiento (el geovisor conserva su nota corta sobre el mapa). */
 const SIN_AVISO_PIE = (pathname) => {
   const ruta = pathname.replace(/\/+$/, '') || '/';
-  return ['/', '/catalogo', '/tablero-de-seguimiento', RUTAS.geovisor, RUTAS.acceso].includes(ruta) || ruta === '/seguimiento' || ruta.startsWith('/seguimiento/');
+  return ['/', '/catalogo', '/tablero-de-seguimiento', RUTAS.geovisor, RUTAS.acceso, RUTAS.restablecer].includes(ruta) || ruta === '/seguimiento' || ruta.startsWith('/seguimiento/');
 };
 
 const Plataforma = () => {
@@ -44,7 +44,7 @@ const Plataforma = () => {
   // Al llegar a cualquier página del portal ya no importa que la sesión se haya cerrado hace un momento.
   useEffect(() => { olvidarSalidaVoluntaria(); }, [pathname]);
   const ruta = pathname.replace(/\/+$/, '') || '/';
-  const enAcceso = ruta === RUTAS.acceso;
+  const enAcceso = ruta === RUTAS.acceso || ruta === RUTAS.restablecer;
   const enInicio = ruta === RUTAS.inicio;
   return (
     <div className={`app-container${enAcceso ? ' app-container--acceso' : ''}${enInicio ? ' app-container--inicio' : ''}`}>
