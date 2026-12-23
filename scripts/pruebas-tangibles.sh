@@ -6,10 +6,13 @@
 # Cubre los casos de demo que exigen los alcances:
 #   1. Tres perfiles entran y el pase de sesion trae su rol.
 #   2. Cada perfil ve cosas distintas (filas de perfiles).
-#   3. Un capturista que intenta el alta de usuarios no puede.
+#   3. Un capturista o un administrador normal no emiten invitaciones; el
+#      alta directa (POST /admin/alta-usuario) ya no existe (Bloque 1, B1).
 #   4. Un pase manipulado se rechaza (firma alterada y rol falsificado).
-#   5. El Administrador Titular da de alta una cuenta, entra con ella y
-#      el alta queda en bitacora; luego la da de baja y queda en bitacora.
+#   5. El Titular emite una invitacion; la persona la canjea y entra; el alta
+#      queda en bitacora; el Titular la da de baja POR LA FUNCION y queda en
+#      bitacora; la cuenta ya no entra; y el PATCH directo a perfil esta
+#      cerrado (H1, migracion 262).
 #
 # Uso (con el ambiente arriba y sembrado):  ./scripts/pruebas-tangibles.sh
 # NO corre en produccion.
@@ -65,14 +68,16 @@ n_cap="$(filas "$T_CAP" perfil)"; n_aud="$(filas "$T_AUD" perfil)"; n_adm="$(fil
 echo "    capturista=$n_cap  auditor=$n_aud  administrador=$n_adm  titular=$n_tit   (esperado: 1, 6, 6, 6)"
 [ "$n_cap" = 1 ] && [ "$n_aud" -ge 6 ] && [ "$n_adm" -ge 6 ] && [ "$n_tit" -ge 6 ] && pasa || falla "conteos"
 
-echo ""; echo "[3] Un capturista (y un administrador normal) no pueden dar de alta usuarios"
-CUERPO='{"correo":"intruso@example.com","password":"ClaveTemporal123!","nombre":"Intruso","rol":"capturista"}'
+echo ""; echo "[3] Solo el Titular emite invitaciones; el alta directa de usuarios ya no existe"
+CUERPO_INV='{"p_correo":"intruso@example.com","p_rol":"capturista"}'
 for par in "capturista:$T_CAP" "administrador:$T_ADM"; do
-  c="$(http -X POST "$PROC/admin/alta-usuario" -H "Authorization: Bearer ${par#*:}" -H "Content-Type: application/json" -d "$CUERPO")"
-  echo "    ${par%%:*} -> HTTP $c (esperado 403)"; [ "$c" = 403 ] && pasa || falla "HTTP $c"
+  c="$(http -X POST "$GW/rest/v1/rpc/fn_emitir_invitacion" -H "apikey: $ANON" -H "Authorization: Bearer ${par#*:}" -H "Content-Type: application/json" -d "$CUERPO_INV")"
+  echo "    ${par%%:*} emite invitacion -> HTTP $c (esperado 403)  $(head -c 120 /tmp/sesim_resp.json)"; [ "$c" = 403 ] && pasa || falla "HTTP $c"
 done
-c="$(http -X POST "$PROC/admin/alta-usuario" -H "Content-Type: application/json" -d "$CUERPO")"
+c="$(http -X POST "$GW/rest/v1/rpc/fn_emitir_invitacion" -H "apikey: $ANON" -H "Content-Type: application/json" -d "$CUERPO_INV")"
 echo "    sin pase de sesion -> HTTP $c (esperado 401 o 403)"; { [ "$c" = 401 ] || [ "$c" = 403 ]; } && pasa || falla "HTTP $c"
+c="$(http -X POST "$PROC/admin/alta-usuario" -H "Authorization: Bearer $T_TIT" -H "Content-Type: application/json" -d '{"correo":"x@example.com","password":"ClaveTemporal123!","nombre":"X","rol":"capturista"}')"
+echo "    POST /admin/alta-usuario con el Titular -> HTTP $c (esperado 404: el endpoint se elimino)"; [ "$c" = 404 ] && pasa || falla "HTTP $c"
 
 echo ""; echo "[4] Un pase de sesion manipulado se rechaza"
 H="$(echo "$T_CAP" | cut -d. -f1)"; P="$(echo "$T_CAP" | cut -d. -f2)"; S="$(echo "$T_CAP" | cut -d. -f3)"
@@ -86,30 +91,46 @@ P2="$(b64d "$P" | sed 's/"rol":"capturista"/"rol":"administrador_titular"/' | b6
 T_FALSO="$H.$P2.$S"
 c="$(http "$GW/rest/v1/perfil" -H "apikey: $ANON" -H "Authorization: Bearer $T_FALSO")"
 echo "    rol falsificado, API REST -> HTTP $c (esperado 401)  $(head -c 160 /tmp/sesim_resp.json)"; [ "$c" = 401 ] && pasa || falla "HTTP $c"
-c="$(http -X POST "$PROC/admin/alta-usuario" -H "Authorization: Bearer $T_FALSO" -H "Content-Type: application/json" -d "$CUERPO")"
-echo "    rol falsificado, alta de usuarios -> HTTP $c (esperado 401 o 403)"; { [ "$c" = 401 ] || [ "$c" = 403 ]; } && pasa || falla "HTTP $c"
+c="$(http -X POST "$GW/rest/v1/rpc/fn_emitir_invitacion" -H "apikey: $ANON" -H "Authorization: Bearer $T_FALSO" -H "Content-Type: application/json" -d "$CUERPO_INV")"
+echo "    rol falsificado, emitir invitacion -> HTTP $c (esperado 401)"; [ "$c" = 401 ] && pasa || falla "HTTP $c"
 
-echo ""; echo "[5] El Titular da de alta una cuenta; entra con ella; el alta y la baja quedan en bitacora"
+echo ""; echo "[5] El Titular invita; la persona canjea y entra; el alta y la baja quedan en bitacora; el PATCH directo a perfil esta cerrado"
 CORREO="prueba.$(date +%s)@example.com"
-c="$(http -X POST "$PROC/admin/alta-usuario" -H "Authorization: Bearer $T_TIT" -H "Content-Type: application/json" \
-  -d "{\"correo\":\"$CORREO\",\"password\":\"ClaveTemporal123!\",\"nombre\":\"Cuenta de prueba\",\"rol\":\"capturista\"}")"
-echo "    alta de $CORREO -> HTTP $c (esperado 201)"; cat /tmp/sesim_resp.json; echo
+CLAVE_NUEVA="Pt$(date +%s)$RANDOM-aA"        # contrasena desechable de la cuenta de prueba (no se imprime)
+c="$(http -X POST "$GW/rest/v1/rpc/fn_emitir_invitacion" -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" -H "Content-Type: application/json" \
+  -d "{\"p_correo\":\"$CORREO\",\"p_rol\":\"capturista\"}")"
+TOKEN_INV="$(sed -n 's/.*"token": *"\([^"]*\)".*/\1/p' /tmp/sesim_resp.json)"
+echo "    invitacion para $CORREO -> HTTP $c (esperado 200)"
+[ "$c" = 200 ] && [ -n "$TOKEN_INV" ] && pasa || falla "HTTP $c (sin token de invitacion)"
+c="$(http -X POST "$PROC/invitacion/canjear" -H "Content-Type: application/json" \
+  -d "{\"token\":\"$TOKEN_INV\",\"password\":\"$CLAVE_NUEVA\",\"nombre\":\"Cuenta de prueba\"}")"
+echo "    canje de la invitacion -> HTTP $c (esperado 201)  $(head -c 200 /tmp/sesim_resp.json)"
 [ "$c" = 201 ] && pasa || falla "HTTP $c"
-ID_PERFIL="$(sed -n 's/.*"id_perfil":"\([^"]*\)".*/\1/p' /tmp/sesim_resp.json)"
-T_NUEVO="$(login "$CORREO" 'ClaveTemporal123!')"
+ID_USUARIO="$(sed -n 's/.*"id_usuario": *"\([^"]*\)".*/\1/p' /tmp/sesim_resp.json)"
+c="$(http -X POST "$PROC/invitacion/canjear" -H "Content-Type: application/json" -d "{\"token\":\"$TOKEN_INV\",\"password\":\"$CLAVE_NUEVA\",\"nombre\":\"Otra vez\"}")"
+echo "    reusar la misma invitacion -> HTTP $c (esperado 404)"; [ "$c" = 404 ] && pasa || falla "HTTP $c"
+T_NUEVO="$(login "$CORREO" "$CLAVE_NUEVA")"
 [ -n "$T_NUEVO" ] && { echo "    la cuenta nueva inicia sesion, rol = '$(claim_rol "$T_NUEVO")'"; pasa; } || falla "la cuenta nueva no pudo iniciar sesion"
 curl -s "$GW/rest/v1/bitacora?select=creado_en,accion,objetivo_nombre,actor_nombre,actor_rol&order=creado_en.desc&limit=3" \
   -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" | tee /tmp/sesim_bit.json; echo
-grep -q '"accion":"alta"' /tmp/sesim_bit.json && grep -q 'administrador_titular' /tmp/sesim_bit.json && pasa || falla "no aparece el alta en bitacora con su actor"
-if [ -n "$ID_PERFIL" ]; then
-  c="$(http -X PATCH "$GW/rest/v1/perfil?id=eq.$ID_PERFIL" -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" -H "Content-Type: application/json" -d '{"activo":false}')"
-  echo "    baja logica -> HTTP $c (esperado 204)"; [ "$c" = 204 ] && pasa || falla "HTTP $c"
+grep -q '"accion":"alta"' /tmp/sesim_bit.json && pasa || falla "no aparece el alta en bitacora"
+if [ -n "$ID_USUARIO" ]; then
+  # H1: el PATCH directo a perfil (que antes saltaba las reglas de la funcion) ya no esta permitido.
+  ID_PERFIL="$(curl -s "$GW/rest/v1/perfil?select=id&nombre=eq.Cuenta%20de%20prueba&order=creado_en.desc&limit=1" -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')"
+  if [ -n "$ID_PERFIL" ]; then
+    c="$(http -X PATCH "$GW/rest/v1/perfil?id=eq.$ID_PERFIL" -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" -H "Content-Type: application/json" -d '{"activo":false}')"
+    echo "    PATCH directo a perfil (activo=false) -> HTTP $c (esperado 401 o 403)  $(head -c 120 /tmp/sesim_resp.json)"
+    { [ "$c" = 401 ] || [ "$c" = 403 ]; } && pasa || falla "HTTP $c"
+  else falla "no se pudo leer el perfil nuevo"; fi
+  # La baja va por la funcion.
+  c="$(http -X POST "$GW/rest/v1/rpc/fn_dar_de_baja_usuario" -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" -H "Content-Type: application/json" -d "{\"p_id\":\"$ID_USUARIO\"}")"
+  echo "    baja por la funcion -> HTTP $c (esperado 200)"; [ "$c" = 200 ] && pasa || falla "HTTP $c"
   curl -s "$GW/rest/v1/bitacora?select=accion,objetivo_nombre&order=creado_en.desc&limit=1" -H "apikey: $ANON" -H "Authorization: Bearer $T_TIT" | tee /tmp/sesim_bit.json; echo
   grep -q '"accion":"baja"' /tmp/sesim_bit.json && pasa || falla "no aparece la baja en bitacora"
-  T_BAJA="$(login "$CORREO" 'ClaveTemporal123!')"
-  echo "    INFO: tras la baja, GoTrue ${T_BAJA:+TODAVIA emite token (la baja aun no bloquea el login; los permisos de negocio si se pierden, pero falta bloquear la cuenta en GoTrue)}${T_BAJA:-ya no emite token}"
-fi
-
+  T_BAJA="$(login "$CORREO" "$CLAVE_NUEVA")"
+  echo "    tras la baja, GoTrue ${T_BAJA:+TODAVIA emite token}${T_BAJA:-ya no emite token} (esperado: ya no emite)"
+  [ -z "$T_BAJA" ] && pasa || falla "la cuenta dada de baja todavia inicia sesion"
+else falla "el canje no devolvio id_usuario"; fi
 echo ""
 echo "==> resultado: $OK pasan, $MAL fallan."
 [ "$MAL" -ne 0 ] && echo "    Si algo fallo: ./scripts/diagnostico.sh > diagnostico.txt 2>&1   y mandame el archivo."

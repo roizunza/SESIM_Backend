@@ -17,7 +17,7 @@ El front no estaba conectado: login simulado (usuarios y roles en localStorage: 
 | Guardia de rutas (`AdminLayout.jsx`) | `/admin-visor/*` exige sesión y regresa a la ruta pedida tras entrar. |
 | Cierre de sesión | Limpia local y revoca el refresh token en GoTrue. |
 | Bitácora real | Página de Bitácora lee `api.bitacora` (alta, baja, reactivación, accesos). |
-| Alta y baja | Cliente para `/admin/alta-usuario` (sólo titular) y baja lógica; 0 filas por RLS se trata como "sin permiso". |
+| Alta y baja | Invitaciones (`fn_emitir_invitacion`) y baja/reactivación por funciones (sólo titular); el alta directa `/admin/alta-usuario` y el PATCH directo a `perfil` se retiraron en el Bloque 1; 0 filas por RLS se trata como "sin permiso". |
 | Entorno | Proxy Vite same-origin; `scripts/configurar-env.sh` genera `.env.local`. |
 | Retirado | Claves de simulación y la lista de contraseñas de prueba en pantalla. |
 

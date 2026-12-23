@@ -517,27 +517,6 @@ export function estadoInvitacion(inv) {
   return 'vigente';
 }
 
-/**
- * Canje de invitación (pantalla de alta): valida token, caducidad y correo,
- * y devuelve el perfil con el que se crea la cuenta. Marca la invitación como
- * usada y liga id_usuario_creado.
- */
-export async function canjearInvitacion({ token, correo, idUsuarioNuevo }) {
-  const token_hash = await sha256Texto(String(token).trim());
-  const s = clonar();
-  const inv = s.invitacion.find((i) => i.token_hash === token_hash);
-  if (!inv) throw new Error('Token de invitación no válido.');
-  const st = estadoInvitacion(inv);
-  if (st !== 'vigente') throw new Error(`La invitación está ${st}.`);
-  if (inv.correo_destino !== String(correo).toLowerCase()) throw new Error('El correo no coincide con el de la invitación.');
-  inv.usada_en = ahora();
-  inv.id_usuario_creado = idUsuarioNuevo;
-  registrar(s, { sesion: { id: idUsuarioNuevo }, tabla_afectada: 'invitacion', id_registro: inv.id, accion: 'UPDATE', datos_nuevos: { usada_en: inv.usada_en, id_usuario_creado: idUsuarioNuevo } });
-  persistir(s);
-  const perfil = Object.values(PERFILES).find((p) => p.id_perfil === inv.id_perfil);
-  return perfil.clave;
-}
-
 /* ----------------------------------------------------------- hallazgos */
 
 export function registrarHallazgo(sesion, { tabla_afectada, id_registro, descripcion, severidad = 'media' }) {

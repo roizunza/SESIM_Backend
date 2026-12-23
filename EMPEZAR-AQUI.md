@@ -123,27 +123,32 @@ mismo paso 5 y 6 pero con la cuenta de administrador o la de
 administrador titular, el mismo `GET /rest/v1/perfil` debe devolver
 **las 6 filas** -- porque administrador y administrador_titular ven todo.
 
-## 7. Probar el alta de usuarios (solo administrador_titular)
+## 7. Probar el alta de usuarios (solo administrador_titular, por invitacion)
 
 Primero haz login (paso 5) con la cuenta de administrador titular para
-obtener su `access_token`. Con ese token:
+obtener su `access_token`. Con ese token se emite una invitacion:
 
 ```bash
-curl -s -X POST "http://localhost:8001/admin/alta-usuario" \
+curl -s -X POST "http://localhost:8000/rest/v1/rpc/fn_emitir_invitacion" \
+  -H "apikey: LA_ANON_KEY_DE_TU_ENV" \
   -H "Authorization: Bearer EL_ACCESS_TOKEN_DE_ADMINTITULAR" \
   -H "Content-Type: application/json" \
-  -d '{
-        "correo": "prueba.alta@example.com",
-        "password": "ClaveTemporal123!",
-        "nombre": "Cuenta de prueba",
-        "rol": "capturista"
-      }'
+  -d '{"p_correo": "prueba.alta@example.com", "p_rol": "capturista"}'
 ```
 
-Debe responder `201` con el id de la cuenta creada. Si repites este mismo
-`curl` pero con el `access_token` de la cuenta de administrador
-(normal, NO titular), debe responder `403` -- esa es justo la restricción que
-pediste (solo administrador_titular puede dar de alta).
+Responde con un `token` (solo se muestra esta vez). La persona invitada lo canjea
+(en el front es la pantalla `/invitacion`; por consola):
+
+```bash
+curl -s -X POST "http://localhost:8001/invitacion/canjear" \
+  -H "Content-Type: application/json" \
+  -d '{"token": "EL_TOKEN", "password": "una-contrasena-de-10-o-mas", "nombre": "Cuenta de prueba"}'
+```
+
+Debe responder `201` con el id de la cuenta creada. Si repites la primera
+llamada con el `access_token` de la cuenta de administrador (normal, NO titular),
+debe responder `403`: solo el administrador_titular emite invitaciones.
+(El alta directa `POST /admin/alta-usuario` se elimino en el Bloque 1.)
 
 ## 8. Si quieres ver el correo de restablecimiento de contraseña
 

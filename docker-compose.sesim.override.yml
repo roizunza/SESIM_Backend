@@ -19,3 +19,13 @@ services:
       GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-admin@sesim.local}
       GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_ENABLED: "true"
       GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: "pg-functions://postgres/core/custom_access_token_hook"
+      # H5 (Bloque 1): minimo de caracteres de la contrasena que impone GoTrue. Igual al del front y al de servicio-procesos (10).
+      GOTRUE_PASSWORD_MIN_LENGTH: ${GOTRUE_PASSWORD_MIN_LENGTH:-10}
+      # Cambiar la contrasena con la sesion abierta: false = no pide reautenticar (es el comportamiento actual de GoTrue).
+      # Pendiente de decision (Rocio) antes de produccion; aqui solo se deja visible y configurable.
+      GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION: ${GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION:-false}
+
+  # ER-6: los PDF del catalogo de instrumentos llegan a 146 MB (el bucket permite 200 MB).
+  storage:
+    environment:
+      FILE_SIZE_LIMIT: 209715200

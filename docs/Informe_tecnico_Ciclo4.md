@@ -149,7 +149,7 @@ El recorrido en navegador del §7 usó un arnés mío que imitaba GoTrue y Postg
 **1. Una sola vez: cuatro cuentas de prueba reales** (usa correos tuyos o de pruebas, no de personal real):
 
 - Titular: el que ya tienes.
-- Con el Titular, en *Usuarios e invitaciones*, genera un enlace por cada una y créalas en `/invitacion`: un **Capturista**, un **Administrador** y **otro Administrador** (hacen falta dos por los cuatro ojos). Alternativa por API: `POST /admin/alta-usuario` de servicio-procesos con el token del Titular.
+- Con el Titular, en *Usuarios e invitaciones*, genera un enlace por cada una y créalas en `/invitacion`: un **Capturista**, un **Administrador** y **otro Administrador** (hacen falta dos por los cuatro ojos). Alternativa por API: `api.fn_emitir_invitacion` y luego `POST /invitacion/canjear` de servicio-procesos (el alta directa `/admin/alta-usuario` se eliminó en el Bloque 1).
 
 **2. Variables de entorno** (en la terminal donde corras el script):
 

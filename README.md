@@ -100,7 +100,7 @@ Con eso arriba:
   para ver/editar tablas sin escribir SQL, protegido con
   `DASHBOARD_USERNAME`/`DASHBOARD_PASSWORD` de tu `.env`; `/rest/v1/...` y
   `/auth/v1/...` son la API real)
-- Servicio de procesos (alta de usuarios): `http://localhost:8001`
+- Servicio de procesos (canje de invitaciones y carga de capas): `http://localhost:8001`
 - Buzon de correo de prueba (Mailpit): `http://localhost:8025`
 - Postgres directo (psql/DBeaver): `localhost:5432`
 
@@ -142,24 +142,22 @@ El correo llega a Mailpit (`http://localhost:8025`) con un enlace a
 un `PUT /auth/v1/user` con la nueva contrasena (ver la documentacion de
 Supabase Auth para el detalle exacto del flujo del lado del front).
 
-### Alta de usuarios (lo unico que SESIM resuelve por su cuenta)
+### Alta de usuarios (solo por invitacion)
 
-Solo quien tiene perfil `administrador_titular` puede crear una cuenta nueva:
+Desde el Bloque 1 (23-dic-2026) NO existe el alta directa (`POST /admin/alta-usuario`
+se elimino): toda cuenta nueva nace de una invitacion.
 
-```bash
-curl -s -X POST "http://localhost:8001/admin/alta-usuario" \
-  -H "Authorization: Bearer <access_token-de-un-administrador_titular>" \
-  -H "Content-Type: application/json" \
-  -d '{
-        "correo": "nueva.persona@example.com",
-        "password": "ClaveTemporal123!",
-        "nombre": "Nombre completo",
-        "rol": "capturista"
-      }'
-```
+1. El `administrador_titular` emite la invitacion (pantalla *Usuarios e invitaciones* o
+   `POST /rest/v1/rpc/fn_emitir_invitacion` con `{"p_correo": "...", "p_rol": "capturista"}`).
+   La respuesta trae el token UNA sola vez; la base guarda solo su SHA-256.
+2. La persona invitada elige nombre y contrasena (minimo 10 caracteres) en `/invitacion`, que llama a
+   `POST http://localhost:8001/invitacion/canjear` con `{"token", "password", "nombre"}`.
+   Todas las cuentas nacen con ambito estatal, sin municipio ni dependencia.
+3. La baja y la reactivacion se hacen por las funciones `fn_dar_de_baja_usuario` /
+   `fn_reactivar_usuario` (solo el Titular). Editar `perfil` directamente ya no esta permitido
+   (migracion 262).
 
-Si quien llama no es `administrador_titular` (por ejemplo, un `administrador`
-normal), responde `403`. Ver `servicio-procesos/main.py` para el detalle.
+Un `administrador` o un `capturista` que intente emitir una invitacion recibe `403`.
 
 ## Cuentas de la semilla (SOLO DESARROLLO)
 
@@ -201,7 +199,7 @@ de este repo tal cual**, sin cambiarles una linea:
   administrador_titular ven y editan todas las filas; auditor ve todo pero no
   puede editar; sin sesion (anon), la vista `api.perfil` da `permission
   denied` (no hay ningun GRANT para `anon`, a proposito).
-- El endpoint `POST /admin/alta-usuario` de `servicio-procesos` (con la
+- (Ciclo 1; el endpoint se retiro en el Bloque 1) El endpoint `POST /admin/alta-usuario` de `servicio-procesos` (con la
   llamada a la Admin API de GoTrue simulada, ya que no hay GoTrue real
   corriendo aqui): un `administrador_titular` puede dar de alta, un
   `administrador` normal o un `capturista` reciben `403`, un rol invalido o

@@ -463,7 +463,18 @@ begin
   update core.perfil set activo = false where rol = 'administrador_titular' and id_usuario <> '00000000-0000-0000-0000-0000000000a7';
   perform pg_temp.yo(ti);
   r := pg_temp.intenta($q$select api.fn_dar_de_baja_usuario('00000000-0000-0000-0000-0000000000a7')$q$);
-  perform pg_temp.reg('U27 No se da de baja al ultimo Titular activo (42501 por ser el mismo, o 55000)', r <> 'OK', r);
+  perform pg_temp.reg('U27a El ultimo Titular activo no se da de baja a si mismo (42501) y sigue activo',
+    r like '42501%No puedes darte de baja%' and (select activo from core.perfil where id_usuario = ti), r);
+  -- Bloque 1 (H6): antes U27 repetia U21; la regla "ultimo Titular" no se ejercia. Aqui el otro Titular (t2) ya esta de baja:
+  -- una cuenta dada de baja no actua (42501), y el Titular activo que queda no puede ser dado de baja por nadie.
+  perform pg_temp.yo(t2);
+  r := pg_temp.intenta($q$select api.fn_dar_de_baja_usuario('00000000-0000-0000-0000-0000000000a7')$q$);
+  perform pg_temp.sin_identidad();
+  perform pg_temp.reg('U27b Un Titular ya dado de baja no da de baja al unico Titular activo (42501); sigue habiendo 1 Titular activo',
+    r like '42501%' and (select count(*) from core.perfil where rol = 'administrador_titular' and activo) = 1, r);
+  perform pg_temp.yo(ti);
+  r := pg_temp.intenta(format($q$update api.perfil set activo = false where id = %L$q$, (select id from core.perfil where id_usuario = ti)));
+  perform pg_temp.reg('U27c Tampoco por UPDATE directo a api.perfil (42501, revocado en la 262)', r like '42501%', r);
 
   ---------------------------------------------------------------- ER-4: PLAZO Y DECISION SOBRE RECHAZOS
   perform pg_temp.sin_identidad();

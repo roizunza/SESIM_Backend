@@ -338,7 +338,7 @@ export function crearCliente({
     return r.datos;
   };
 
-  /** Llamada a servicio-procesos (alta de usuarios, cargas). `mensajeServidor`: conserva el texto del servidor también en un 403 (cuatro ojos, etc.). */
+  /** Llamada a servicio-procesos (cargas de capas; las cuentas solo se crean por invitación). `mensajeServidor`: conserva el texto del servidor también en un 403 (cuatro ojos, etc.). */
   const procesos = (ruta, { metodo = 'POST', cuerpo, mensajeServidor = false } = {}) => llamar(ruta, { metodo, cuerpo, raiz: baseProcesos, mensajeServidor });
 
   /**
@@ -372,20 +372,6 @@ export function crearCliente({
       throw new ErrorSesim(msg, { status: r.status, codigo: typeof d.detail === 'string' ? d.detail.split(':')[0] : null });
     }
     return datos;
-  };
-
-  /** Alta DIRECTA de cuenta (solo Administrador Titular; la valida servicio-procesos). */
-  const altaUsuario = ({ correo, password, nombre, rol, ambito = 'estatal', cve_mun = null, dependencia = null }) =>
-    procesos('/admin/alta-usuario', { cuerpo: { correo, password, nombre, rol, ambito, cve_mun, dependencia } });
-
-  /** Baja/reactivación lógica (UPDATE de api.perfil.activo; la RLS exige Administrador/Titular y el trigger bloquea la cuenta en GoTrue). */
-  const cambiarActivo = async (idPerfil, activo) => {
-    const filas = await rest('perfil', { query: `id=eq.${encodeURIComponent(idPerfil)}`, metodo: 'PATCH', cuerpo: { activo }, extra: { Prefer: 'return=representation' } });
-    // PostgREST responde 200 con [] cuando la RLS filtra la fila: para el usuario eso es "sin permiso".
-    if (!Array.isArray(filas) || filas.length === 0) {
-      throw new ErrorSesim('No tiene permiso para esta operación (o el perfil no existe).', { status: 403, codigo: 'sin_filas' });
-    }
-    return filas;
   };
 
   /** Sube un archivo a Supabase Storage con la sesión de la persona (las políticas del bucket deciden). */
@@ -471,8 +457,6 @@ export function crearCliente({
     procesosPublico,
     solicitarRecuperacion,
     restablecerContrasena,
-    altaUsuario,
-    cambiarActivo,
     subirObjeto,
     urlFirmada,
     urlPublica,

@@ -222,16 +222,6 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       registrar('alta', null, u, { rol: u.rol, via: 'invitacion' });
       return json(201, { id_usuario: u.id, correo: inv.correo_destino, rol: inv.rol });
     }
-    if (ruta === '/admin/alta-usuario') {
-      if (!yo) return json(401, { detail: 'token_invalido' });
-      if (yo.rol !== 'administrador_titular') return json(403, { detail: 'solo_administrador_titular_puede_dar_de_alta' });
-      if (!ROLES.includes(cuerpo.rol)) return json(422, { detail: 'rol_invalido' });
-      if (usuarios.has(String(cuerpo.correo).toLowerCase())) return json(409, { detail: 'gotrue_rechazo_alta' });
-      const u = agregar(cuerpo.correo, cuerpo.password, cuerpo.nombre, cuerpo.rol);
-      registrar('alta', yo, u, { rol: u.rol, dependencia: cuerpo.dependencia ?? null });
-      return json(201, { id_usuario: u.id, id_perfil: u.id.slice(0, 8) });
-    }
-
     // ---- Solo demostración: lo que llegaría por correo al pedir la recuperación de contraseña ----
     if (ruta === '/__demo/recuperacion' && req.method === 'GET') {
       const r = recuperaciones.get(String(url.searchParams.get('correo') ?? '').toLowerCase());
@@ -330,14 +320,9 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
     if (nombre === 'perfil' && req.method === 'GET') {
       return json(200, yo.rol === 'capturista' ? [filaPerfil(yo, par[0])] : [...usuarios].map(([c, u]) => filaPerfil(u, c)));
     }
-    if (nombre === 'perfil' && req.method === 'PATCH') {
-      if (!['administrador', 'administrador_titular'].includes(yo.rol)) return json(200, []);
-      const idp = String(url.searchParams.get('id') ?? '').replace('eq.', '');
-      const dest = [...usuarios].find(([, u]) => u.id.startsWith(idp));
-      if (!dest) return json(200, []);
-      dest[1].activo = !!cuerpo.activo;
-      registrar(cuerpo.activo ? 'reactivacion' : 'baja', yo, dest[1]);
-      return json(200, [filaPerfil(dest[1], dest[0])]);
+    // H1 (Bloque 1, migración 262): nadie edita api.perfil directo; la baja y la reactivación son por funciones.
+    if (nombre === 'perfil' && ['PATCH', 'PUT', 'POST', 'DELETE'].includes(req.method)) {
+      return json(403, { code: '42501', message: 'permission denied for view perfil' });
     }
     if (nombre === 'bitacora') return json(200, paginar(yo.rol === 'capturista' ? bitacora.filter((b) => b.objetivo_id_usuario === yo.id) : bitacora));
     if (nombre === 'bitacora_operativa') return json(200, paginar(yo.rol === 'capturista' ? bitacoraOperativa.filter((b) => b.codigo_usuario === yo.id.slice(0, 8)) : bitacoraOperativa));

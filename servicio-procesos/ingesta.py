@@ -2,7 +2,8 @@
 Ingesta de capas vectoriales del SESIM (Bloque A, flujos 1, 2 y 3).
 
 El navegador NUNCA escribe geometrias en la base: sube el archivo a este servicio, que
-  1. verifica el JWT de quien llama (misma firma que usa GoTrue) y su perfil activo;
+  1. verifica el JWT de quien llama (firma y vigencia; la misma que usa GoTrue). NO consulta si el perfil esta activo: eso lo exige la
+     base en el paso 3, porque todas sus funciones piden core.rol_actual(), que es null para una cuenta dada de baja;
   2. lee el GeoPackage con sqlite3 (sin GDAL: el GPKG es una base SQLite y su geometria viaja como WKB con un encabezado);
   3. abre UNA transaccion, se hace pasar por esa persona (set_config de request.jwt.claim.sub) y llama a las funciones de la base
      (core.ingestar_capa_lote / core.cerrar_ingesta_capa / api.fn_resolver_actualizacion_capa). Es la base la que decide
