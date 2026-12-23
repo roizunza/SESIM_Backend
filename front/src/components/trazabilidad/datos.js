@@ -1,5 +1,6 @@
 import { backend } from '../../lib/sesim/supabase';
 import { cargarArbolCapas } from '../../lib/sesim/capas';
+import { fusionarEnvio } from '../../lib/sesim/indicadoresEnvio';
 
 const ETIQUETA_ESTATUS = { borrador: 'Borrador', revision: 'En revisión', vigente_admin: 'Validada', vigente_publico: 'Publicada' };
 
@@ -7,6 +8,7 @@ const ETIQUETA_ESTATUS = { borrador: 'Borrador', revision: 'En revisión', vigen
  * Datos de la Trazabilidad: todo sale del servidor (la RLS decide qué ve cada perfil).
  *  · api.bitacora_operativa → vida de capas e instrumentos.
  *  · api.bitacora_catalogos → vida de indicadores y de sus vínculos.
+ *  · api.indicador_envio y api.dictamen (Bloque 2, migración 263) → qué indicadores están enviados a revisión y las notas con que el Titular los devolvió.
  *  · capa_indicador, indicador_instrumento, indicador_eje, eje_tematico → a qué está vinculado cada elemento.
  */
 const leer = (t, query) => backend.leer(t, { query }).catch((e) => { throw new Error(`${t}: ${e.message}`); });
@@ -14,33 +16,38 @@ const leer = (t, query) => backend.leer(t, { query }).catch((e) => { throw new E
 export async function cargarTrazabilidad() {
   const fallas = [];
   const seguro = async (t, query) => { try { return await leer(t, query); } catch (e) { fallas.push(e.message); return []; } };
-  const [arbol, operativa, catalogos, instrumentos, indicadores, capaInd, indInst, indEje, ejes] = await Promise.all([
+  const [arbol, operativa, catalogos, instrumentos, indicadoresBase, envios, devoluciones, capaInd, indInst, indEje, ejes] = await Promise.all([
     cargarArbolCapas({ incluirBorrador: true }).catch((e) => { fallas.push(`capas: ${e.message}`); return null; }),
     seguro('bitacora_operativa', 'select=*&order=creado_en.asc&limit=5000'),
     seguro('bitacora_catalogos', 'select=*&order=creado_en.asc&limit=5000'),
     seguro('instrumento_origen', 'select=*&order=id'),
     seguro('indicador', 'select=*&order=id'),
+    seguro('indicador_envio', 'select=id_indicador,enviado_revision_en,enviado_revision_por'),
+    seguro('dictamen', 'select=*&objeto_tipo=eq.indicador&decision=eq.rechazar&order=fecha.asc'),
     seguro('capa_indicador', 'select=*'),
     seguro('indicador_instrumento', 'select=*'),
     seguro('indicador_eje', 'select=*'),
     seguro('eje_tematico', 'select=*&order=id'),
   ]);
   const capas = arbol ? [...arbol.capasPorId.values()] : [];
-  return { capas, operativa, catalogos, instrumentos, indicadores, capaInd, indInst, indEje, ejes, fallas };
+  const indicadores = fusionarEnvio(indicadoresBase, envios, devoluciones);
+  return { capas, operativa, catalogos, instrumentos, indicadores, devoluciones, capaInd, indInst, indEje, ejes, fallas };
 }
 
 /** Estado de un elemento hoy: etiqueta, si es público y en qué estación del recorrido va (0..n). */
 export const ESTACIONES = {
   capa: ['Subida', 'En revisión', 'Uso interno', 'Pública'],
   instrumento: ['Subido', 'En revisión', 'Uso interno', 'Publicado'],
-  indicador: ['Alta', 'Aprobado'],
+  indicador: ['Alta', 'En revisión', 'Aprobado'],
 };
 const POS = { borrador: 0, revision: 1, vigente_admin: 2, vigente_publico: 3 };
 
 export function estadoDe(tipo, e) {
   if (tipo === 'indicador') {
     const baja = e.activo === false;
-    return { etiqueta: baja ? 'De baja' : e.estatus_aprobado ? 'Aprobado' : 'Sin aprobar', publico: !!e.estatus_aprobado && !baja, estacion: e.estatus_aprobado ? 1 : 0, baja };
+    const enviado = !!e.enviado_revision_en && !e.estatus_aprobado;
+    const etiqueta = baja ? 'De baja' : e.estatus_aprobado ? 'Aprobado' : enviado ? 'En revisión del Titular' : e.ultima_devolucion ? 'Devuelto' : 'Sin aprobar';
+    return { etiqueta, publico: !!e.estatus_aprobado && !baja, estacion: e.estatus_aprobado ? 2 : enviado ? 1 : 0, baja };
   }
   const baja = e.activo === false;
   const est = tipo === 'instrumento' ? (e.estatus ?? (e.publicado ? 'vigente_publico' : 'borrador')) : e.estatus;
@@ -89,6 +96,11 @@ function pasoCatalogo(r, idElemento) {
   if (r.tabla === 'indicador') {
     const a = r.datos_previos ?? {}; const n = r.datos_nuevos ?? {};
     if (r.accion === 'INSERT') return { ...base, clave: 'nuevo', titulo: 'Dado de alta · sin aprobar', tono: 'info' };
+    // Bloque 2: el envío a revisión (enviado_revision_en pasa de nulo a fecha) es un paso propio. La devolución sale de api.dictamen (con su nota), no de aquí.
+    if (!a.enviado_revision_en && n.enviado_revision_en && !!a.estatus_aprobado === !!n.estatus_aprobado) {
+      return { ...base, clave: 'envio', titulo: 'Enviado a revisión del Titular', tono: 'warn' };
+    }
+    if (a.enviado_revision_en && !n.enviado_revision_en && !!a.estatus_aprobado === !!n.estatus_aprobado && a.activo === n.activo) return null;
     if (!!a.estatus_aprobado !== !!n.estatus_aprobado) {
       return n.estatus_aprobado
         ? { ...base, clave: 'aprobacion', titulo: 'Aprobado por el Titular', tono: 'publico' }
@@ -114,7 +126,11 @@ export function recorridoDe(tipo, id, d) {
     pasos = d.operativa.filter((r) => r.tabla === 'instrumento_origen' && r.recurso_id === id).map((r) => pasoOperativo(r, 'instrumento'));
     pasos.push(...d.catalogos.filter((r) => r.tabla === 'indicador_instrumento' && String(r.recurso_id).split('|').includes(id)).map((r) => pasoCatalogo(r, id)));
   } else {
-    pasos = d.catalogos.filter((r) => (r.tabla === 'indicador' && r.recurso_id === id) || (VINCULOS.has(r.tabla) && String(r.recurso_id).split('|').includes(id))).map((r) => pasoCatalogo(r, id));
+    pasos = d.catalogos.filter((r) => (r.tabla === 'indicador' && r.recurso_id === id) || (VINCULOS.has(r.tabla) && String(r.recurso_id).split('|').includes(id))).map((r) => pasoCatalogo(r, id)).filter(Boolean);
+    pasos.push(...(d.devoluciones ?? []).filter((x) => x.objeto_id === id).map((x) => ({
+      id: `d-${x.id}`, cuando: x.fecha, quien: { nombre: 'Administrador Titular', rol: null }, clave: 'devuelta', titulo: 'Devuelto por el Titular',
+      tono: 'bad', nota: x.comentario, notaDe: 'Motivo', retorno: true,
+    })));
   }
   return pasos.sort((a, b) => String(a.cuando).localeCompare(String(b.cuando)));
 }

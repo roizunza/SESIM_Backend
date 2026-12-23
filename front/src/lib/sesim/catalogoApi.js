@@ -14,6 +14,10 @@ export const guardarEje = (datos) => rpc('fn_guardar_eje', { p_datos: datos });
 export const guardarSector = (datos) => rpc('fn_guardar_sector', { p_datos: datos });
 export const guardarFuente = (datos) => rpc('fn_guardar_fuente', { p_datos: datos });
 export const guardarIndicador = (datos) => rpc('fn_guardar_indicador', { p_datos: datos });
+/** Bloque 2 (migración 263). Solo el Administrador envía; el indicador queda bloqueado hasta que el Titular lo apruebe o lo devuelva. No hay retiro del envío. */
+export const enviarIndicadorARevision = (id) => rpc('fn_enviar_indicador_revision', { p_id: id });
+/** Bloque 2 (migración 263). Solo el Titular, de un indicador enviado: el comentario es obligatorio y queda en `api.dictamen`. */
+export const rechazarIndicador = (id, comentario) => rpc('fn_rechazar_indicador', { p_id: id, p_comentario: comentario });
 export const asignarIndicadorEje = (indicador, eje) => rpc('fn_asignar_indicador_eje', { p_indicador: indicador, p_eje: eje });
 export const quitarIndicadorEje = (indicador, eje) => rpc('fn_quitar_indicador_eje', { p_indicador: indicador, p_eje: eje });
 export const guardarMatrizInstrumento = (datos) => rpc('fn_guardar_matriz_instrumento', { p_datos: datos });

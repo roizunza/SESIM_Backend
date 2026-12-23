@@ -52,6 +52,16 @@
 .fi-pie__ayuda { align-self: center; margin: 0; font-size: var(--t-nota); color: var(--pal-texto-2); line-height: 1.4; }
 .fi-bloqueado { opacity: .7; }
 
+/* Bloque 2: nota de la última devolución (visible para el Administrador) y captura del motivo (Titular) */
+.fi-devuelto { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--pal-superficie); border: 2px solid var(--pal-linea); border-left-width: 6px; font-size: var(--t-nota); color: var(--pal-texto); line-height: 1.45; }
+.fi-devuelto svg { flex: none; margin-top: 2px; }
+.fi-devuelto strong { display: block; }
+.fi-devuelto p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fi-devuelto small { color: var(--pal-texto-2); }
+.fi-devolver { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; }
+.fi-devolver textarea { width: 100%; resize: vertical; }
+.fi-devolver__botones { display: flex; flex-wrap: wrap; gap: 8px; }
+
 .fi-pie .btn-base:disabled { opacity: .55; cursor: not-allowed; }
 
 /* En celular la ficha ocupa todo el contenedor: queda por encima del botón «Mi panel» (z-index 1300) y por debajo del panel lateral (3001) */

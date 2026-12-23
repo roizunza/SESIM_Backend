@@ -3,7 +3,7 @@
  * El catálogo se consulta en la parte pública; aquí, para encontrar uno concreto, el buscador sí recorre todo.
  * Funciones puras (se prueban sin navegador).
  */
-import { datosCompletos } from './reglasFichaIndicador.js';
+import { estaEnviado } from './reglasFichaIndicador.js';
 
 const vivo = (x) => x?.activo !== false;
 
@@ -19,14 +19,14 @@ export function instrumentoPorAtender(i, titular) {
 }
 
 /**
- * Indicador que toca atender (solo los no aprobados y vigentes):
- *  · Administrador: los que aún tienen datos por llenar (mínimo de la base y los cinco recomendados).
- *  · Titular: los que ya tienen todos sus datos y esperan su aprobación (aprobar o rechazar con nota; no los edita).
+ * Indicador que toca atender (solo los no aprobados y vigentes), según el ENVÍO REAL a revisión (`enviado_revision_en`, migración 263):
+ *  · Administrador: los que NO están enviados (por completar, por enviar o devueltos por el Titular con su nota).
+ *  · Titular: solo los enviados a revisión (aprobar o devolver con comentario; no los edita).
  * Los aprobados y los dados de baja no aparecen (se encuentran con el buscador).
  */
 export function indicadorPorAtender(i, titular) {
   if (!vivo(i) || i.estatus_aprobado) return false;
-  return titular ? datosCompletos(i) : !datosCompletos(i);
+  return titular ? estaEnviado(i) : !estaEnviado(i);
 }
 
 /** Filtra una lista: con texto en el buscador recorre TODO el catálogo; sin texto, solo lo que toca atender. */
@@ -40,9 +40,10 @@ export function filtrarMesa(filas, texto, porAtender, campos) {
  * Bandeja «Por dictaminar» (Bloque 3, J1 + L4): reparte lo que hay en dos grupos.
  *  · `exige`: lo que pide una decisión de este perfil (cuenta en la insignia del riel).
  *  · `enCurso`: lo que está en manos de otro perfil o aún se prepara (se muestra plegado y no cuenta).
- * Administrador: nada de instrumentos ni de indicadores exige su dictamen; en curso están los que esperan al Titular.
- * Titular: exige los instrumentos en revisión o validados y los indicadores con todos sus datos; en curso, los indicadores
- * a los que aún les faltan datos y los instrumentos en borrador (en manos del Administrador).
+ * Administrador: nada de instrumentos ni de indicadores exige su dictamen; en curso están los que esperan al Titular
+ * (instrumentos en revisión o validados e indicadores ya ENVIADOS a revisión).
+ * Titular: exige los instrumentos en revisión o validados y los indicadores enviados; en curso, los indicadores
+ * que el Administrador aún no envía (por completar o devueltos) y los instrumentos en borrador.
  */
 export function repartirBandeja(instrumentos, indicadores, titular) {
   const instVivos = (instrumentos ?? []).filter(vivo);
@@ -50,9 +51,9 @@ export function repartirBandeja(instrumentos, indicadores, titular) {
   const enRevision = instVivos.filter((i) => i.estatus === 'revision');
   const validados = instVivos.filter((i) => i.estatus === 'vigente_admin');
   const borradores = instVivos.filter((i) => i.estatus === 'borrador');
-  const completos = indSinAprobar.filter(datosCompletos);
-  const incompletos = indSinAprobar.filter((i) => !datosCompletos(i));
+  const enviados = indSinAprobar.filter(estaEnviado);
+  const sinEnviar = indSinAprobar.filter((i) => !estaEnviado(i));
   return titular
-    ? { exige: { enRevision, validados, indicadores: completos }, enCurso: { indicadores: incompletos, borradores } }
-    : { exige: { enRevision: [], validados: [], indicadores: [] }, enCurso: { enRevision, validados, indicadores: completos } };
+    ? { exige: { enRevision, validados, indicadores: enviados }, enCurso: { indicadores: sinEnviar, borradores } }
+    : { exige: { enRevision: [], validados: [], indicadores: [] }, enCurso: { enRevision, validados, indicadores: enviados } };
 }

@@ -17,6 +17,8 @@ const VIGENCIA_INVITACION_DIAS = 7;
 
 const b64u = (x) => Buffer.from(x).toString('base64url');
 const ahoraIso = () => new Date().toISOString();
+/** Como `btrim(x, E' \t\r\n')` de la base: vacío = null. */
+const recortar = (x) => String(x ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '') || null;
 
 export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secreto = crypto.randomBytes(24).toString('hex') } = {}) {
   const firmar = (p) => {
@@ -40,6 +42,9 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
   const diasInhabiles = [];
   const dictamenes = [];
   const bitacoraOperativa = [];
+  // Bloque 2 (migración 263): envío de indicadores a revisión (api.indicador_envio) y devoluciones con nota (core.dictamen, objeto_tipo 'indicador').
+  const envios = new Map(); // id_indicador -> { en, por }
+  const dictamenesIndicador = [];
   const registrarOperacion = (yo, capa, operacion) => bitacoraOperativa.unshift({
     id: crypto.randomUUID(), recurso_id: capa.id, codigo_usuario: yo.id.slice(0, 8), actor_nombre: yo.nombre, rol: yo.rol,
     titulo: capa.titulo ?? capa.id, tipo: 'capa', operacion, estatus: capa.estatus, creado_en: ahoraIso(),
@@ -150,6 +155,79 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       const i = diasInhabiles.findIndex((d) => d.fecha === p_fecha);
       if (i >= 0) diasInhabiles.splice(i, 1);
       return { cuerpo: { ok: i >= 0 } };
+    },
+    /* ---- Indicadores (Bloque 2, migración 263): mismas reglas que la base ---- */
+    fn_guardar_indicador: ({ p_datos }, yo) => {
+      if (!['administrador', 'administrador_titular'].includes(yo.rol)) return ERROR_ROL('gestionar el catalogo de indicadores');
+      const permitidas = ['id', 'id_eje', 'id_sector', 'id_fuente', 'clave', 'nombre', 'variable', 'meta', 'tendencia', 'valor_meta', 'linea_base', 'anio_linea_base',
+        'nivel_mir', 'smart_medible', 'smart_alcanzable', 'smart_temporal', 'estatus_aprobado', 'responsable', 'activo',
+        'unidad_medida', 'base_medicion', 'frecuencia_medicion', 'tipo_meta', 'nivel_estatal'];
+      const extra = Object.keys(p_datos ?? {}).filter((k) => !permitidas.includes(k));
+      if (extra.length) return { status: 400, cuerpo: { code: '22023', message: `Claves no permitidas para indicador: ${extra.join(', ')}.` } };
+      const id = recortar(p_datos?.id);
+      if (!id) return { status: 400, cuerpo: { code: '22023', message: 'Falta el id del indicador.' } };
+      const lista = (catalogo.indicador ??= []);
+      const ant = lista.find((x) => x.id === id);
+      const nuevo = ant
+        ? { ...ant, ...p_datos }
+        : { activo: true, estatus_aprobado: false, smart_medible: false, smart_alcanzable: false, smart_temporal: false, nivel_estatal: false, clave: id.toUpperCase(), ...p_datos };
+      if (yo.rol === 'administrador') {
+        if (ant?.estatus_aprobado) return { status: 403, cuerpo: { code: '42501', message: `El indicador ${id} ya esta aprobado: solo el Administrador Titular lo modifica.` } };
+        if (!!nuevo.estatus_aprobado !== (ant ? !!ant.estatus_aprobado : false)) return { status: 403, cuerpo: { code: '42501', message: 'Solo el Administrador Titular aprueba indicadores.' } };
+        if (!!nuevo.activo !== (ant ? !!ant.activo : true)) return { status: 403, cuerpo: { code: '42501', message: 'Solo el Administrador Titular da de baja o reactiva indicadores.' } };
+      }
+      const envio = envios.get(id);
+      const FUERA = ['estatus_aprobado', 'activo', 'created_at', 'updated_at', 'uuid_legado', 'enviado_revision_en', 'enviado_revision_por'];
+      const cambioFicha = ant && Object.keys({ ...ant, ...nuevo }).filter((k) => !FUERA.includes(k)).some((k) => JSON.stringify(ant[k] ?? null) !== JSON.stringify(nuevo[k] ?? null));
+      if (ant && envio && cambioFicha) {
+        return { status: 409, cuerpo: { code: '55000', message: `El indicador ${id} esta enviado a revision: no se puede editar hasta que el Titular lo apruebe o lo devuelva.` } };
+      }
+      if (nuevo.estatus_aprobado && nuevo.tendencia == null && nuevo.valor_meta == null) {
+        return { status: 400, cuerpo: { code: '23514', message: `El indicador ${id} no se puede aprobar: falta la tendencia o el valor de la meta.` } };
+      }
+      if (nuevo.estatus_aprobado && !ant?.estatus_aprobado && (!ant || !envio)) {
+        return { status: 409, cuerpo: { code: '55000', message: `El indicador ${id} no se puede aprobar: el Administrador debe enviarlo a revision primero.` } };
+      }
+      if (ant && (!!nuevo.estatus_aprobado !== !!ant.estatus_aprobado || !!nuevo.activo !== !!ant.activo)) envios.delete(id);
+      const fila = { ...nuevo, id, updated_at: ahoraIso() };
+      if (ant) Object.assign(ant, fila); else lista.push({ ...fila, created_at: ahoraIso() });
+      return { cuerpo: fila };
+    },
+    fn_enviar_indicador_revision: ({ p_id }, yo) => {
+      if (yo.rol !== 'administrador') return ERROR_ROL('enviar indicadores a revision (el Administrador los envia; el Titular los aprueba o los devuelve)');
+      const i = (catalogo.indicador ?? []).find((x) => x.id === p_id);
+      if (!i) return { status: 404, cuerpo: { code: 'P0002', message: `El indicador ${p_id} no existe.` } };
+      if (!i.activo) return { status: 409, cuerpo: { code: '55000', message: `El indicador ${p_id} esta dado de baja.` } };
+      if (i.estatus_aprobado) return { status: 409, cuerpo: { code: '55000', message: `El indicador ${p_id} ya esta aprobado.` } };
+      if (envios.has(p_id)) return { status: 409, cuerpo: { code: '55000', message: `El indicador ${p_id} ya esta enviado a revision.` } };
+      const falta = [
+        i.tendencia == null && i.valor_meta == null ? 'tendencia o valor de la meta' : null,
+        i.unidad_medida == null ? 'unidad de medida' : null,
+        recortar(i.base_medicion) ? null : 'base de medicion',
+        i.frecuencia_medicion == null ? 'frecuencia de medicion' : null,
+        i.tipo_meta == null || i.tipo_meta === 'por_definir' ? 'tipo de meta definido (no «por definir»)' : null,
+      ].filter(Boolean);
+      if (falta.length) return { status: 400, cuerpo: { code: '23514', message: `El indicador ${p_id} no se puede enviar a revision: falta ${falta.join(', ')}.` } };
+      const e = { en: ahoraIso(), por: yo.id };
+      envios.set(p_id, e);
+      return { cuerpo: { id_indicador: p_id, enviado_revision_en: e.en, enviado_revision_por: e.por } };
+    },
+    fn_rechazar_indicador: ({ p_id, p_comentario }, yo) => {
+      if (yo.rol !== 'administrador_titular') return ERROR_ROL('devolver indicadores (solo el Administrador Titular)');
+      const com = recortar(p_comentario);
+      if (!com) return { status: 400, cuerpo: { code: '23514', message: 'Devolver exige un comentario con el motivo.' } };
+      const i = (catalogo.indicador ?? []).find((x) => x.id === p_id);
+      if (!i) return { status: 404, cuerpo: { code: 'P0002', message: `El indicador ${p_id} no existe.` } };
+      if (!i.activo) return { status: 409, cuerpo: { code: '55000', message: `El indicador ${p_id} esta dado de baja.` } };
+      if (i.estatus_aprobado) return { status: 409, cuerpo: { code: '55000', message: `El indicador ${p_id} ya esta aprobado: devolver solo aplica a indicadores sin aprobar.` } };
+      if (!envios.has(p_id)) return { status: 409, cuerpo: { code: '55000', message: `El indicador ${p_id} no esta enviado a revision: el Administrador debe enviarlo antes de que el Titular lo revise.` } };
+      const d = {
+        id: crypto.randomUUID(), objeto_tipo: 'indicador', objeto_id: p_id, decision: 'rechazar', estado_previo: 'en_revision', estado_nuevo: 'devuelto',
+        comentario: com, id_usuario: yo.id, fecha: ahoraIso(),
+      };
+      dictamenesIndicador.push(d);
+      envios.delete(p_id);
+      return { cuerpo: { id_indicador: p_id, decision: 'rechazar', comentario: com, id_dictamen: d.id, fecha: d.fecha } };
     },
     fn_guardar_capa: ({ p_datos }, yo) => {
       if (yo.rol === 'auditor') return ERROR_ROL('registrar capas');
@@ -334,6 +412,14 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
         { id: 'k3', creado_en: ahoraIso(), actor_id_usuario: yo.id, rol: yo.rol, actor_nombre: yo.nombre, tabla: 'invitacion', recurso_id: 'inv-1', accion: 'INSERT', titulo: 'nuevo@campeche.gob.mx' },
       ];
       return json(200, paginar(yo.rol === 'administrador_titular' ? base : yo.rol === 'capturista' ? [] : base.filter((b) => b.tabla !== 'invitacion')));
+    }
+    // Bloque 2: api.indicador_envio y api.dictamen solo las leen Administrador, Titular y Auditor (el Capturista recibe vacío).
+    if (nombre === 'indicador_envio' || nombre === 'dictamen') {
+      const lee = ['administrador', 'administrador_titular', 'auditor'].includes(yo.rol);
+      const filas = nombre === 'indicador_envio'
+        ? [...envios].map(([id, e]) => ({ id_indicador: id, enviado_revision_en: e.en, enviado_revision_por: e.por }))
+        : dictamenesIndicador;
+      return json(200, paginar(lee ? filtrar(filas, url.searchParams) : []));
     }
     if (nombre === 'dia_inhabil') return json(200, paginar(filtrar(diasInhabiles, url.searchParams)));
     return json(404, { code: 'PGRST205', message: `No existe la tabla api.${nombre}.` });

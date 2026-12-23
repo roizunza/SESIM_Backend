@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';
 import {
   UNIDADES_MEDIDA, FRECUENCIAS, TIPOS_META, RECOMENDADOS, SECCIONES,
   cumpleMinimo, recomendadoCumplido, medidor, estadoIndicador, accionesFicha,
-  formularioDe, validarFormulario, cargaGuardar, cargaAprobar, cargaRetirar, cargaBaja, cargaReactivar, vinculosDe, DEVOLVER_INDICADOR_DISPONIBLE,
+  formularioDe, validarFormulario, cargaGuardar, cargaAprobar, cargaRetirar, cargaBaja, cargaReactivar, vinculosDe,
 } from '../src/components/perfiles/administradora/reglasFichaIndicador.js';
 
+const ENVIO = '2026-12-23T10:00:00Z';
+const TODO = { tendencia: 'Ascendente', unidad_medida: 'porcentaje', base_medicion: 'Por cada 100 mil habitantes', frecuencia_medicion: 'anual', tipo_meta: 'absoluta' };
 const base = { id: 'Accgir01', nombre: 'Propiedad de vehículos', id_eje: 2, id_sector: 'SD-04', id_fuente: 7, nivel_mir: 'Propósito',
   tendencia: null, valor_meta: null, estatus_aprobado: false, activo: true, nivel_estatal: false };
 
@@ -57,53 +59,84 @@ test('los recomendados y las secciones cubren las cinco columnas de la 255', () 
   assert.equal(TIPOS_META.length, 4);
 });
 
-test('estado en pantalla: baja manda sobre aprobado', () => {
+test('estado en pantalla: baja manda sobre aprobado; sin aprobar se reparte en sin aprobar, en revisión y devuelto', () => {
   assert.equal(estadoIndicador(null), 'nuevo');
   assert.equal(estadoIndicador(base), 'sin_aprobar');
   assert.equal(estadoIndicador({ ...base, estatus_aprobado: true }), 'aprobado');
   assert.equal(estadoIndicador({ ...base, estatus_aprobado: true, activo: false }), 'baja');
+  assert.equal(estadoIndicador({ ...base, enviado_revision_en: ENVIO }), 'en_revision');
+  assert.equal(estadoIndicador({ ...base, ultima_devolucion: { comentario: 'Falta la base', fecha: ENVIO } }), 'devuelto');
+  assert.equal(estadoIndicador({ ...base, enviado_revision_en: ENVIO, ultima_devolucion: { comentario: 'vieja', fecha: ENVIO } }), 'en_revision', 'reenviado: manda el envío, no la nota vieja');
+  assert.equal(estadoIndicador({ ...base, activo: false, enviado_revision_en: ENVIO }), 'baja');
 });
 
-test('Administrador: edita y guarda mientras no esté aprobado; no aprueba ni da de baja', () => {
+test('Administrador: edita y guarda mientras no esté aprobado ni enviado; no aprueba ni da de baja ni devuelve', () => {
   const a = accionesFicha({ titular: false, ind: base });
   assert.equal(a.editable, true);
   assert.equal(a.puedeGuardar, true);
   assert.equal(a.puedeAprobar, false);
   assert.equal(a.puedeBaja, false);
   assert.equal(a.rechazarVisible, false);
+  assert.equal(a.puedeEnviar, false, 'incompleto: no se puede enviar');
   const al = accionesFicha({ titular: false, ind: null });
   assert.equal(al.editable, true);
   assert.equal(al.puedeGuardar, true);
+  assert.equal(al.puedeEnviar, false, 'un alta aún no existe en la base');
   const ap = accionesFicha({ titular: false, ind: { ...base, estatus_aprobado: true } });
   assert.equal(ap.editable, false);
   assert.equal(ap.soloLectura, true);
   assert.equal(ap.puedeGuardar, false);
+  assert.equal(ap.puedeEnviar, false);
 });
 
-test('Titular: solo revisa (I2); aprueba solo con el mínimo; retira, da de baja y reactiva', () => {
-  const sin = accionesFicha({ titular: true, ind: base });
-  assert.equal(sin.editable, false);
-  assert.equal(sin.soloLectura, true);
-  assert.equal(sin.puedeGuardar, false);
-  assert.equal(sin.puedeAprobar, false);
-  assert.match(sin.motivoNoAprueba, /tendencia o el valor de la meta/);
-  // 23-dic-2026: el botón «Devolver con nota» se oculta hasta aplicar la migración 263 (sin botones muertos en pantalla).
-  assert.equal(DEVOLVER_INDICADOR_DISPONIBLE, false);
-  assert.equal(sin.rechazarVisible, false);
-  assert.equal(sin.rechazarHabilitado, false);
-  assert.match(sin.rechazarTexto, /Aún no disponible/);
-  const ok = accionesFicha({ titular: true, ind: { ...base, tendencia: 'Ascendente' } });
+test('Administrador: «Enviar a revisión» solo con todos los datos y sin enviar; enviado, la ficha se bloquea y no hay retiro del envío', () => {
+  const completo = { ...base, ...TODO };
+  const listo = accionesFicha({ titular: false, ind: completo });
+  assert.equal(listo.puedeEnviar, true);
+  assert.equal(listo.editable, true);
+  const devuelto = accionesFicha({ titular: false, ind: { ...completo, ultima_devolucion: { comentario: 'x', fecha: ENVIO } } });
+  assert.equal(devuelto.puedeEnviar, true, 'devuelto y corregido: puede volver a enviar');
+  assert.equal(devuelto.editable, true);
+  const enviado = accionesFicha({ titular: false, ind: { ...completo, enviado_revision_en: ENVIO } });
+  assert.equal(enviado.estado, 'en_revision');
+  assert.equal(enviado.enviado, true);
+  assert.equal(enviado.editable, false);
+  assert.equal(enviado.soloLectura, true);
+  assert.equal(enviado.puedeGuardar, false);
+  assert.equal(enviado.puedeEnviar, false);
+  assert.deepEqual(Object.keys(enviado).filter((k) => /retir.*envio|retirarEnvio|desenviar/i.test(k)), [], 'no existe acción para retirar el envío');
+  assert.equal(accionesFicha({ titular: false, ind: { ...completo, activo: false } }).puedeEnviar, false, 'de baja no se envía');
+  assert.equal(accionesFicha({ titular: false, ind: { ...completo, tipo_meta: 'por_definir' } }).puedeEnviar, false);
+});
+
+test('Titular: solo revisa (I2); de un indicador ENVIADO solo aprueba o devuelve; retira, da de baja y reactiva', () => {
+  const enviadoBase = { ...base, tendencia: 'Ascendente', enviado_revision_en: ENVIO };
+  const sinEnviar = accionesFicha({ titular: true, ind: { ...base, tendencia: 'Ascendente' } });
+  assert.equal(sinEnviar.editable, false);
+  assert.equal(sinEnviar.soloLectura, true);
+  assert.equal(sinEnviar.puedeGuardar, false);
+  assert.equal(sinEnviar.puedeAprobar, false, 'sin envío no aprueba');
+  assert.equal(sinEnviar.rechazarVisible, false, 'sin envío no devuelve');
+  assert.match(sinEnviar.motivoNoAprueba, /aún no lo envía a revisión/);
+  const ok = accionesFicha({ titular: true, ind: enviadoBase });
+  assert.equal(ok.editable, false);
+  assert.equal(ok.puedeGuardar, false);
   assert.equal(ok.puedeAprobar, true);
   assert.equal(ok.motivoNoAprueba, '');
+  assert.equal(ok.rechazarVisible, true);
+  assert.equal(ok.rechazarHabilitado, true);
+  assert.equal(ok.puedeEnviar, false, 'el Titular no envía');
   const ap = accionesFicha({ titular: true, ind: { ...base, estatus_aprobado: true, tendencia: 'Ascendente' } });
   assert.equal(ap.puedeRetirar, true);
   assert.equal(ap.puedeAprobar, false);
   assert.equal(ap.rechazarVisible, false);
   assert.equal(ap.puedeBaja, true);
+  assert.equal(ap.editable, false, 'la ficha sigue sin editarse en pantalla (la regla de la base para el Titular no cambia)');
   const baja = accionesFicha({ titular: true, ind: { ...base, activo: false, tendencia: 'Ascendente' } });
   assert.equal(baja.puedeReactivar, true);
   assert.equal(baja.puedeBaja, false);
   assert.equal(baja.puedeAprobar, false);
+  assert.equal(baja.rechazarVisible, false);
   const alta = accionesFicha({ titular: true, ind: null });
   assert.equal(alta.puedeGuardar, false);
   assert.equal(alta.puedeBaja, false);

@@ -108,13 +108,14 @@ export function medidor(ind) {
 }
 
 /**
- * Datos que el Administrador debe terminar de llenar antes de que el indicador pase al Titular (regla provisional de pantalla, 12-dic):
+ * Datos que el Administrador debe tener completos antes de poder ENVIAR el indicador a revisión del Titular:
  * el mínimo de la base (tendencia o valor de la meta) y los cuatro datos de cómo se mide (unidad, base, frecuencia y tipo de meta definido).
  * «Nivel estatal» NO cuenta: «No» es un valor legítimo (indicador por municipio) y exigirlo dejaría fuera para siempre a todos los municipales.
+ * Es la misma regla que aplica la base en `api.fn_enviar_indicador_revision` (migración 263, `core.indicador_faltantes_envio`).
  */
 export const DATOS_PARA_TITULAR = ['unidad_medida', 'base_medicion', 'frecuencia_medicion', 'tipo_meta'];
 
-/** Etiquetas de lo que aún falta para pasar al Titular (vacío = completo). */
+/** Etiquetas de lo que aún falta para poder enviarlo a revisión (vacío = completo). */
 export function faltanDatos(ind) {
   const falta = [];
   if (!cumpleMinimo(ind)) falta.push('Tendencia o valor de la meta');
@@ -125,51 +126,71 @@ export function faltanDatos(ind) {
 }
 
 /**
- * ¿Tiene todos sus datos? Regla de reparto entre perfiles (Rocío, 12-dic): si falta algún dato, el Administrador lo termina de llenar;
- * al Titular solo le llegan los indicadores completos, para aprobar o rechazar con nota.
- * Es PROVISIONAL: cuando exista el envío explícito a revisión (migración 262, pendiente de aprobación) lo reemplaza.
+ * ¿Tiene todos sus datos? Es la comprobación previa del botón «Enviar a revisión» (la base la vuelve a exigir al enviar).
+ * Ya NO reparte los indicadores entre perfiles: eso lo decide el envío real (`enviado_revision_en`, migración 263).
  */
 export function datosCompletos(ind) {
   return faltanDatos(ind).length === 0;
 }
 
-/** Estado en pantalla del indicador: baja → aprobado → sin aprobar. */
+/** ¿El Administrador ya lo envió a revisión y el Titular aún no lo aprueba ni lo devuelve? (`enviado_revision_en` viene de `api.indicador_envio`). */
+export const estaEnviado = (ind) => !!ind?.enviado_revision_en;
+
+/** Comentario de devolución como lo recorta la base (`btrim(..., E' \t\r\n')`): vacío = no vale. */
+export const comentarioDevolucion = (texto) => String(texto ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+
+/** Fecha y hora legibles en la zona de Campeche. */
+export function fechaHora(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return '';
+  try { return d.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Merida' }); } catch { return d.toISOString(); }
+}
+
+/**
+ * Estado en pantalla del indicador: baja → aprobado → en revisión → devuelto → sin aprobar.
+ *  · en_revision: sin aprobar y enviado por el Administrador (espera al Titular).
+ *  · devuelto: sin aprobar, NO enviado y con una nota de devolución (`ultima_devolucion`, de `api.dictamen`). No es un estado guardado.
+ */
 export function estadoIndicador(ind) {
   if (!ind) return 'nuevo';
   if (ind.activo === false) return 'baja';
-  return ind.estatus_aprobado ? 'aprobado' : 'sin_aprobar';
+  if (ind.estatus_aprobado) return 'aprobado';
+  if (estaEnviado(ind)) return 'en_revision';
+  return ind.ultima_devolucion ? 'devuelto' : 'sin_aprobar';
 }
-export const ROTULO_ESTADO = { nuevo: 'Nuevo', baja: 'De baja', aprobado: 'Aprobado', sin_aprobar: 'Sin aprobar' };
+export const ROTULO_ESTADO = { nuevo: 'Nuevo', baja: 'De baja', aprobado: 'Aprobado', en_revision: 'En revisión del Titular', devuelto: 'Devuelto', sin_aprobar: 'Sin aprobar' };
 
 /**
- * Qué puede hacer cada perfil con la ficha (I2, K8, K9). `ind` = null → alta.
- *  · Administrador: da de alta y edita mientras NO esté aprobado (la base le impide tocar uno aprobado, aprobar o dar de baja).
- *  · Titular: solo revisa en pantalla; aprueba, retira la aprobación, da de baja y reactiva. «Devolver con nota» NO se muestra
- *    mientras la base no tenga la función nueva (migración 263, `api.fn_dictaminar_indicador`, aún sin aplicar): así no queda un botón muerto.
- *    Cuando se aplique la 263, basta cambiar `DEVOLVER_INDICADOR_DISPONIBLE` a true y conectar el botón.
+ * Qué puede hacer cada perfil con la ficha (I2, K8, K9, Bloque 2). `ind` = null → alta.
+ *  · Administrador: da de alta y edita mientras NO esté aprobado ni enviado a revisión. Con todos los datos, lo envía a revisión
+ *    («Enviar a revisión»); una vez enviado la ficha queda bloqueada y no hay forma de retirar el envío (solo el Titular lo resuelve).
+ *  · Titular: solo revisa en pantalla. De un indicador enviado solo puede aprobar o devolver con comentario obligatorio; uno sin enviar
+ *    no se aprueba. Retira la aprobación, da de baja y reactiva como antes.
  */
-export const DEVOLVER_INDICADOR_DISPONIBLE = false;
-
 export function accionesFicha({ titular, ind }) {
   const estado = estadoIndicador(ind);
   const alta = estado === 'nuevo';
   const aprobado = estado === 'aprobado';
   const baja = estado === 'baja';
-  const sinAprobar = estado === 'sin_aprobar';
+  const enviado = estado === 'en_revision';
+  const sinAprobar = ['sin_aprobar', 'devuelto', 'en_revision'].includes(estado);
   const minimo = alta ? false : cumpleMinimo(ind);
+  const editable = !titular && (alta || (!aprobado && !enviado));
   return {
     estado,
-    editable: !titular && (alta || !aprobado),
-    soloLectura: !!titular || (!alta && aprobado),
-    puedeGuardar: !titular && (alta || !aprobado),
-    puedeAprobar: !!titular && sinAprobar && minimo,
-    motivoNoAprueba: titular && sinAprobar && !minimo ? 'Falta la tendencia o el valor de la meta.' : '',
+    sinAprobar,
+    enviado,
+    editable,
+    soloLectura: !!titular || (!alta && (aprobado || enviado)),
+    puedeGuardar: editable,
+    puedeEnviar: !titular && !alta && (estado === 'sin_aprobar' || estado === 'devuelto') && datosCompletos(ind),
+    puedeAprobar: !!titular && enviado && minimo,
+    motivoNoAprueba: !titular || !sinAprobar ? '' : !enviado ? 'El Administrador aún no lo envía a revisión: el Titular solo aprueba o devuelve lo que se le envía.' : !minimo ? 'Falta la tendencia o el valor de la meta.' : '',
     puedeRetirar: !!titular && aprobado,
     puedeBaja: !!titular && !alta && !baja,
     puedeReactivar: !!titular && baja,
-    rechazarVisible: !!titular && sinAprobar && DEVOLVER_INDICADOR_DISPONIBLE,
-    rechazarHabilitado: DEVOLVER_INDICADOR_DISPONIBLE,
-    rechazarTexto: 'Aún no disponible: requiere una función nueva de la base de datos (migración 263), pendiente de aprobación.',
+    rechazarVisible: !!titular && enviado,
+    rechazarHabilitado: !!titular && enviado,
   };
 }
 

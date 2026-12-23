@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cerrarSesion } from '../../../lib/sesim/sesion';
 import { backend } from '../../../lib/sesim/supabase';
+import { leerIndicadores } from '../../../lib/sesim/indicadoresEnvio';
 import { Fila } from '../capturista/CapturistaSidebar';
 import '../capturista/Capturista.css';
 import PanelInstrumentos from './PanelInstrumentos';
@@ -51,10 +52,13 @@ export default function AdministradorSidebar({
   const [pestana, setPestana] = useState('dictaminar'); // objeto que muestra la mesa: 'dictaminar' | 'instrumentos' | 'indicadores'
   const pendientes = useMemo(() => clasificarPendientes(capasTodas), [capasTodas]);
   const [items, setItems] = useState({ instrumentos: [], indicadores: [] });
+  const [falloInd, setFalloInd] = useState('');
   const recargar = useCallback(() => {
+    // Los indicadores traen su envío a revisión y su última devolución (api.indicador_envio y api.dictamen). Si no se pueden leer,
+    // no se supone «no enviado»: se avisa en la bandeja.
     Promise.all([
       backend.leer('instrumento_origen', { query: 'select=*&order=id' }).catch(() => []),
-      backend.leer('indicador', { query: 'select=*&order=id' }).catch(() => []),
+      leerIndicadores().then((r) => { setFalloInd(''); return r; }).catch((e) => { setFalloInd(e.message || 'No se pudieron leer los indicadores.'); return []; }),
     ]).then(([instrumentos, indicadores]) => setItems({ instrumentos, indicadores }));
   }, []);
   useEffect(() => { recargar(); }, [recargar, versionInd]);
@@ -108,8 +112,9 @@ export default function AdministradorSidebar({
       {pestana === 'indicadores' && <PanelIndicadores titular={titular} onCambio={recargar} onAbrir={onAbrirIndicador} recarga={versionInd} />}
       {pestana === 'dictaminar' && (
         <div className="cap-mesa">
-          <p className="cap-ayuda">{titular ? 'Solo lo que exige tu decisión, de lo más urgente a lo menos: instrumentos, indicadores con todos sus datos y capas.' : 'Las capas que esperan tu dictamen. Instrumentos e indicadores los dictamina el Titular.'} Nada se aprueba solo: cada paso queda en la bitácora con tu nombre.</p>
-          {nPend === 0 && <p className="cap-vacio">No hay nada que exija tu dictamen. Cuando el equipo envíe una capa o un instrumento, o un indicador quede con todos sus datos, aparecerá aquí.</p>}
+          <p className="cap-ayuda">{titular ? 'Solo lo que exige tu decisión, de lo más urgente a lo menos: instrumentos, indicadores que el Administrador envió a revisión y capas.' : 'Las capas que esperan tu dictamen. Instrumentos e indicadores los dictamina el Titular.'} Nada se aprueba solo: cada paso queda en la bitácora con tu nombre.</p>
+          {nPend === 0 && <p className="cap-vacio">No hay nada que exija tu dictamen. Cuando el equipo envíe una capa o un instrumento, o un indicador se envíe a revisión, aparecerá aquí.</p>}
+          {falloInd && <p className="cap-vacio" role="alert">No se pudieron leer los indicadores enviados a revisión: {falloInd}</p>}
           {titular && instRev.length > 0 && (
             <section className="adm-grupo" aria-label="Instrumentos en revisión">
               <h3 className="adm-grupo__tit">Instrumentos en revisión <span>{instRev.length}</span></h3>
@@ -127,8 +132,8 @@ export default function AdministradorSidebar({
           {titular && indPend.length > 0 && (
             <section className="adm-grupo" aria-label="Indicadores por aprobar">
               <h3 className="adm-grupo__tit">Indicadores por aprobar <span>{indPend.length}</span></h3>
-              <p className="adm-grupo__nota">Los subió la administración. Aprobarlos los habilita para medirse y mostrarse.</p>
-              {indPend.map((i) => <Fila key={i.id} Icono={ChartColumn} tipo="Indicador" titulo={i.id} detalle={i.nombre} estado="Sin aprobar" onClick={() => abrirElemento('indicador', i)} />)}
+              <p className="adm-grupo__nota">El Administrador los envió a revisión: apruébalos (se habilitan para medirse y mostrarse) o devuélvelos con el motivo.</p>
+              {indPend.map((i) => <Fila key={i.id} Icono={ChartColumn} tipo="Indicador" titulo={i.id} detalle={i.nombre} estado="Enviado a revisión" onClick={() => abrirElemento('indicador', i)} />)}
             </section>
           )}
           {GRUPOS.map(({ id, titulo, Icono, nota }) => pendientes[id].length > 0 && (
@@ -146,7 +151,7 @@ export default function AdministradorSidebar({
               <summary>En curso <small>(no exige tu acción)</small></summary>
               {titular ? (
                 <>
-                  {bandeja.enCurso.indicadores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.indicadores.length}</strong> indicadores aún tienen datos por llenar: están en manos del Administrador, que los termina de llenar.</p>}
+                  {bandeja.enCurso.indicadores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.indicadores.length}</strong> indicadores sin aprobar aún no se envían a revisión (por completar o devueltos): están en manos del Administrador.</p>}
                   {bandeja.enCurso.borradores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.borradores.length}</strong> instrumentos en borrador: los prepara el Administrador.</p>}
                 </>
               ) : (
@@ -154,7 +159,7 @@ export default function AdministradorSidebar({
                   <p className="adm-grupo__nota">Lo que ya entregaste y espera al Administrador Titular. Lo ves, pero no lo resuelves.</p>
                   {bandeja.enCurso.enRevision.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="En revisión del Titular" onClick={() => abrirElemento('instrumento', i)} />)}
                   {bandeja.enCurso.validados.map((i) => <Fila key={i.id} Icono={Reloj} tipo="Instrumento" titulo={i.clave || i.id} detalle={i.nombre} estado="Validado, falta publicar" onClick={() => abrirElemento('instrumento', i)} />)}
-                  {bandeja.enCurso.indicadores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.indicadores.length}</strong> indicadores ya tienen todos sus datos y esperan la aprobación del Titular. Para ver uno, búscalo en «Indicadores».</p>}
+                  {bandeja.enCurso.indicadores.length > 0 && <p className="adm-grupo__nota"><strong>{bandeja.enCurso.indicadores.length}</strong> indicadores ya enviaste a revisión y esperan la aprobación (o la devolución) del Titular. Para ver uno, búscalo en «Indicadores».</p>}
                 </>
               )}
             </details>

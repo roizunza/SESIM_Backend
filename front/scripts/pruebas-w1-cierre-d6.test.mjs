@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { idsDeMisCapas, capasAprobadasMias, ESTATUS_APROBADA } from '../src/components/perfiles/capturista/reglasAprobadas.js';
-import { accionesFicha, DEVOLVER_INDICADOR_DISPONIBLE } from '../src/components/perfiles/administradora/reglasFichaIndicador.js';
+import { accionesFicha } from '../src/components/perfiles/administradora/reglasFichaIndicador.js';
 import { ETIQUETA_ESTADO } from '../src/lib/sesim/estadosMedicion.js';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
@@ -135,17 +135,17 @@ test('A3: el vocabulario es «Devoluciones»: ya no hay «Rechazos y plazos» ni
   assert.deepEqual(conRechazar, [], 'queda un botón «Rechazar»');
 });
 
-/* ---------- A1 · Devolver con nota oculto ---------- */
-test('A1: «Devolver con nota» no se muestra hasta aplicar la migración 263 (sin botones muertos)', () => {
-  assert.equal(DEVOLVER_INDICADOR_DISPONIBLE, false);
-  const base = { id: 'Accgir01', nombre: 'X', tendencia: null, valor_meta: null, estatus_aprobado: false, activo: true };
-  for (const ind of [base, { ...base, tendencia: 'Ascendente' }]) {
-    const a = accionesFicha({ titular: true, ind });
-    assert.equal(a.rechazarVisible, false);
-    assert.equal(a.rechazarHabilitado, false);
-  }
+/* ---------- A1 · Devolver con nota (activo desde la migración 263) ---------- */
+test('A1: «Devolver» existe solo para el Titular y solo sobre un indicador enviado a revisión (migración 263)', () => {
+  const base = { id: 'Accgir01', nombre: 'X', tendencia: 'Ascendente', valor_meta: null, estatus_aprobado: false, activo: true };
+  const enviado = { ...base, enviado_revision_en: '2026-12-23T10:00:00Z' };
+  assert.equal(accionesFicha({ titular: true, ind: base }).rechazarVisible, false);
+  assert.equal(accionesFicha({ titular: true, ind: enviado }).rechazarVisible, true);
+  assert.equal(accionesFicha({ titular: true, ind: enviado }).rechazarHabilitado, true);
+  assert.equal(accionesFicha({ titular: false, ind: enviado }).rechazarVisible, false);
   const ficha = leer('components/perfiles/administradora/FichaIndicador.jsx');
-  assert.doesNotMatch(ficha, /Rechazar con nota/);
+  assert.doesNotMatch(ficha, /Rechazar con nota|Aún no disponible|DEVOLVER_INDICADOR_DISPONIBLE/);
+  assert.match(ficha, /rechazarIndicador\(ind\.id, comentarioLimpio\)/);
 });
 
 /* ---------- D2 · Trazabilidad para el Administrador ---------- */

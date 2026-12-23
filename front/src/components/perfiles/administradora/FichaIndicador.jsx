@@ -1,30 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  X, Info, Loader2, BadgeCheck, CornerUpLeft, Trash2, RotateCcw, CircleCheck, CircleDashed, Check, Circle, Link2, MapPin, EyeOff, Lock, Ban,
+  X, Info, Loader2, BadgeCheck, CornerUpLeft, Trash2, RotateCcw, CircleCheck, CircleDashed, Check, Circle, Link2, MapPin, EyeOff, Lock, Ban, Send, MessageSquareWarning,
 } from 'lucide-react';
 import { backend } from '../../../lib/sesim/supabase';
 import { tablas } from '../../../lib/sesim/api';
-import { guardarIndicador } from '../../../lib/sesim/catalogoApi';
+import { guardarIndicador, enviarIndicadorARevision, rechazarIndicador } from '../../../lib/sesim/catalogoApi';
+import { leerIndicador } from '../../../lib/sesim/indicadoresEnvio';
 import {
   SECCIONES, UNIDADES_MEDIDA, FRECUENCIAS, TIPOS_META, NIVELES_MIR, TENDENCIAS, ROTULO_ESTADO, ROTULO_CORRESPONDENCIA,
   lleno, medidor, accionesFicha, formularioDe, validarFormulario, cargaGuardar, cargaAprobar, cargaRetirar, cargaBaja, cargaReactivar,
-  vinculosDe, recomendadoCumplido, faltanDatos,
+  vinculosDe, recomendadoCumplido, faltanDatos, comentarioDevolucion, fechaHora,
 } from './reglasFichaIndicador';
 import ValidacionesUnidad from './ValidacionesUnidad';
 import './FichaIndicador.css';
 
 /**
- * Ficha del indicador (Bloque 1): el detalle se abre a la derecha, con el diseño del cajón del Capturista.
- *  · Administrador: da de alta y edita mientras el indicador no esté aprobado; ve el medidor «para aprobar» en vivo.
- *  · Titular: solo revisa en pantalla (I2). Aprueba, retira la aprobación, da de baja y reactiva.
- *    «Devolver con nota» se oculta mientras no se aplique la migración 263; antes quedaba bloqueado (función nueva de la base, pendiente de aprobación).
- * Todo se guarda con `api.fn_guardar_indicador`; la base decide por rol y vuelve a exigir la compuerta de aprobación.
+ * Ficha del indicador (Bloque 1 y Bloque 2): el detalle se abre a la derecha, con el diseño del cajón del Capturista.
+ *  · Administrador: da de alta y edita mientras el indicador no esté aprobado NI enviado; ve el medidor «para aprobar» en vivo.
+ *    Con todos los datos lo envía a revisión (`api.fn_enviar_indicador_revision`); enviado, la ficha queda bloqueada y NO hay «retirar envío».
+ *    Si el Titular lo devolvió, ve su nota de forma visible y corrige.
+ *  · Titular: solo revisa en pantalla (I2). De un indicador ENVIADO solo aprueba o devuelve con comentario obligatorio
+ *    (`api.fn_rechazar_indicador`); retira la aprobación, da de baja y reactiva como antes.
+ * Se guarda con `api.fn_guardar_indicador`; la base decide por rol y vuelve a exigir las compuertas (envío, bloqueo y aprobación).
  */
 
 const esMovil = () => globalThis.matchMedia?.('(max-width: 820px)').matches ?? false;
 
-/** Lectura de un solo indicador, fresca (la lista del panel puede estar vieja tras un cambio). */
-const leerIndicador = (id) => backend.leer('indicador', { query: `select=*&id=eq.${encodeURIComponent(id)}` }).then((r) => r[0] ?? null);
 
 function Marca({ ind, c }) {
   if (c.nivel === 0) return null;
@@ -67,6 +68,8 @@ export default function FichaIndicador({ ind: inicial, titular, onClose, onCambi
   const [error, setError] = useState('');
   const [hecho, setHecho] = useState('');
   const [intento, setIntento] = useState(false);
+  const [devolviendo, setDevolviendo] = useState(false);
+  const [comentario, setComentario] = useState('');
   const [vin, setVin] = useState({ cargando: !!inicial, datos: null, error: '' });
   const acc = accionesFicha({ titular, ind });
   const errores = useMemo(() => (acc.editable ? validarFormulario(f, { alta }) : {}), [f, acc.editable, alta]);
@@ -106,22 +109,31 @@ export default function FichaIndicador({ ind: inicial, titular, onClose, onCambi
     return () => { vivo = false; };
   }, [idVinculos, cat.ejes]);
 
-  /** Ejecuta una escritura, relee la ficha y avisa al panel para que recargue su lista. */
-  const ejecutar = async (carga, texto) => {
+  /** Ejecuta una escritura de la base (`operacion`), relee la ficha con su envío y su devolución y avisa al panel para que recargue su lista. */
+  const ejecutar = async (operacion, texto, id) => {
     setError(''); setHecho(''); setOcupado(true);
     try {
-      await guardarIndicador(carga);
-      const nueva = await leerIndicador(carga.id);
+      await operacion();
+      const nueva = await leerIndicador(id);
       if (nueva) { setInd(nueva); setF(formularioDe(nueva)); }
-      setHecho(texto); setIntento(false); onCambio?.();
+      setHecho(texto); setIntento(false); setDevolviendo(false); setComentario(''); onCambio?.();
     } catch (e) { setError(e.message || 'No se pudo guardar.'); } finally { setOcupado(false); }
   };
+  const escribir = (carga, texto) => ejecutar(() => guardarIndicador(carga), texto, carga.id);
 
   const guardar = () => {
     setIntento(true);
     if (Object.keys(errores).length) { setError('Revisa los campos marcados antes de guardar.'); return; }
-    ejecutar(cargaGuardar(f), alta ? 'Indicador creado. Quedó en la bitácora y espera al Administrador Titular.' : 'Indicador guardado. Quedó en la bitácora.');
+    escribir(cargaGuardar(f), alta ? 'Indicador creado. Quedó en la bitácora; cuando tenga todos sus datos podrás enviarlo a revisión.' : 'Indicador guardado. Quedó en la bitácora.');
   };
+  const enviar = () => ejecutar(() => enviarIndicadorARevision(ind.id), 'Indicador enviado a revisión del Titular. Queda bloqueado hasta que lo apruebe o lo devuelva.', ind.id);
+  const comentarioLimpio = comentarioDevolucion(comentario);
+  const devolver = () => {
+    if (!comentarioLimpio) { setError('Escribe el motivo de la devolución: es obligatorio.'); return; }
+    ejecutar(() => rechazarIndicador(ind.id, comentarioLimpio), 'Indicador devuelto con tu nota. El Administrador lo corrige y lo vuelve a enviar.', ind.id);
+  };
+  // Cambios sin guardar: el envío usa lo guardado en la base, no lo que está a medias en pantalla.
+  const sinGuardar = !alta && acc.editable && JSON.stringify(cargaGuardar(f)) !== JSON.stringify(cargaGuardar(formularioDe(ind)));
 
   const nombreEje = (id) => { const e = cat.ejes.find((x) => String(x.id) === String(id)); return e ? `Eje ${e.numero_eje} · ${e.nombre}` : ''; };
   const nombreSector = (id) => cat.sectores.find((x) => String(x.id) === String(id))?.nombre ?? '';
@@ -188,8 +200,21 @@ export default function FichaIndicador({ ind: inicial, titular, onClose, onCambi
             <span className={`fi-chip${acc.estado === 'aprobado' ? ' fi-chip--ok' : acc.estado === 'baja' ? ' fi-chip--baja' : ''}`}>{rotulo}</span>
           </div>
 
+          {ind?.ultima_devolucion && !acc.enviado && acc.sinAprobar && (
+            <aside className="fi-devuelto" role="note" aria-label="Nota de la última devolución">
+              <MessageSquareWarning size={18} aria-hidden="true" />
+              <div>
+                <strong>{titular ? 'Tu última devolución' : 'Devuelto por el Titular'}{ind.ultima_devolucion.fecha ? ` · ${fechaHora(ind.ultima_devolucion.fecha)}` : ''}</strong>
+                <p>{ind.ultima_devolucion.comentario}</p>
+                {!titular && <small>Corrige la ficha, guárdala y envíala de nuevo a revisión.</small>}
+              </div>
+            </aside>
+          )}
           {titular && (
-            <div className="fi-solo"><EyeOff size={16} aria-hidden="true" /> <span>Revisas la ficha en pantalla; aquí no se edita. {acc.estado === 'aprobado' ? 'Si algo está mal, retira la aprobación y el Administrador la corrige.' : 'Corregirla es tarea del Administrador.'}</span></div>
+            <div className="fi-solo"><EyeOff size={16} aria-hidden="true" /> <span>Revisas la ficha en pantalla; aquí no se edita. {acc.estado === 'aprobado' ? 'Si algo está mal, retira la aprobación y el Administrador la corrige.' : acc.enviado ? 'El Administrador la envió a revisión: solo la apruebas o la devuelves con un comentario.' : acc.sinAprobar ? 'El Administrador aún no la envía a revisión; hasta entonces no se aprueba ni se devuelve.' : 'Corregirla es tarea del Administrador.'}</span></div>
+          )}
+          {!titular && acc.enviado && (
+            <div className="fi-solo"><Lock size={16} aria-hidden="true" /> <span>Enviado a revisión{ind.enviado_revision_en ? ` el ${fechaHora(ind.enviado_revision_en)}` : ''}: la ficha está bloqueada mientras el Titular lo aprueba o lo devuelve. Si lo devuelve, verás su nota y podrás corregirlo.</span></div>
           )}
           {!titular && !alta && acc.estado === 'aprobado' && (
             <div className="fi-solo"><Lock size={16} aria-hidden="true" /> <span>Indicador aprobado: solo el Administrador Titular retira la aprobación o lo da de baja. Cuando la retire, podrás corregir la ficha.</span></div>
@@ -278,19 +303,36 @@ export default function FichaIndicador({ ind: inicial, titular, onClose, onCambi
           {acc.puedeGuardar && (
             <>
               <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={guardar}>{ocupado ? <Loader2 size={15} className="spin" aria-hidden="true" /> : null} {alta ? 'Crear indicador' : 'Guardar ficha'}</button>
-              <p className="fi-pie__ayuda">{faltanDatos(vista).length ? `Faltan datos para que pase al Titular: ${faltanDatos(vista).join(', ')}. Mientras falte alguno sigue en tu lista.` : 'Con todos los datos, el indicador pasa a la lista del Titular para su aprobación.'}</p>
+              {acc.puedeEnviar && (
+                <button type="button" className="btn-base btn-secondary" disabled={ocupado || sinGuardar} onClick={enviar} title={sinGuardar ? 'Guarda la ficha antes de enviarla: el envío usa lo que está guardado.' : undefined}><Send size={15} aria-hidden="true" /> Enviar a revisión</button>
+              )}
+              <p className="fi-pie__ayuda">{faltanDatos(vista).length
+                ? `Faltan datos para poder enviarlo a revisión: ${faltanDatos(vista).join(', ')}. Mientras falte alguno sigue en tu lista.`
+                : sinGuardar ? 'Tiene todos sus datos. Guarda la ficha y después podrás enviarla a revisión del Titular.'
+                  : acc.puedeEnviar ? 'Tiene todos sus datos: envíalo a revisión del Titular. Enviado, queda bloqueado hasta que lo apruebe o lo devuelva; no se puede retirar el envío.'
+                    : 'Con todos los datos podrás enviarlo a revisión del Titular.'}</p>
             </>
           )}
           {titular && ind && (
             <>
-              {acc.puedeAprobar && <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => ejecutar(cargaAprobar(ind.id), 'Indicador aprobado. Ya se mide y se muestra.')}><BadgeCheck size={15} aria-hidden="true" /> Aprobar</button>}
-              {acc.estado === 'sin_aprobar' && !acc.puedeAprobar && <button type="button" className="btn-base btn-primary" disabled title={acc.motivoNoAprueba}><BadgeCheck size={15} aria-hidden="true" /> Aprobar</button>}
-              {acc.rechazarVisible && <button type="button" className="btn-base btn-tertiary" disabled={!acc.rechazarHabilitado} title={acc.rechazarTexto}><Ban size={15} aria-hidden="true" /> Devolver con nota</button>}
-              {acc.puedeRetirar && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => ejecutar(cargaRetirar(ind.id), 'Aprobación retirada: el indicador volvió a «sin aprobar».')}><CornerUpLeft size={15} aria-hidden="true" /> Retirar aprobación</button>}
-              {acc.puedeBaja && <button type="button" className="btn-base btn-tertiary dc-devolver" disabled={ocupado} onClick={() => ejecutar(cargaBaja(ind.id), 'Indicador dado de baja.')}><Trash2 size={15} aria-hidden="true" /> Dar de baja</button>}
-              {acc.puedeReactivar && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => ejecutar(cargaReactivar(ind.id), 'Indicador reactivado.')}><RotateCcw size={15} aria-hidden="true" /> Reactivar</button>}
-              {acc.estado === 'sin_aprobar' && !acc.puedeAprobar && acc.motivoNoAprueba && <p className="fi-pie__ayuda"><Info size={13} aria-hidden="true" /> {acc.motivoNoAprueba}</p>}
-              {acc.rechazarVisible && <p className="fi-pie__ayuda">«Devolver con nota»: {acc.rechazarTexto}</p>}
+              {acc.puedeAprobar && !devolviendo && <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => escribir(cargaAprobar(ind.id), 'Indicador aprobado. Ya se mide y se muestra.')}><BadgeCheck size={15} aria-hidden="true" /> Aprobar</button>}
+              {acc.rechazarVisible && !devolviendo && <button type="button" className="btn-base btn-tertiary" disabled={ocupado || !acc.rechazarHabilitado} onClick={() => { setError(''); setHecho(''); setDevolviendo(true); }}><Ban size={15} aria-hidden="true" /> Devolver</button>}
+              {acc.rechazarVisible && devolviendo && (
+                <div className="fi-devolver">
+                  <label className="dc-campo">
+                    <span>Motivo de la devolución (obligatorio)</span>
+                    <textarea className="form-input" rows={3} value={comentario} onChange={(e) => { setComentario(e.target.value); setError(''); }} aria-required="true" aria-invalid={!comentarioLimpio && !!error ? 'true' : undefined} placeholder="Explica qué debe corregir el Administrador." autoFocus />
+                  </label>
+                  <div className="fi-devolver__botones">
+                    <button type="button" className="btn-base btn-primary" disabled={ocupado || !comentarioLimpio} onClick={devolver}>{ocupado ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Ban size={15} aria-hidden="true" />} Devolver al Administrador</button>
+                    <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => { setDevolviendo(false); setComentario(''); setError(''); }}>Cancelar</button>
+                  </div>
+                </div>
+              )}
+              {acc.puedeRetirar && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => escribir(cargaRetirar(ind.id), 'Aprobación retirada: el indicador volvió a «sin aprobar».')}><CornerUpLeft size={15} aria-hidden="true" /> Retirar aprobación</button>}
+              {acc.puedeBaja && !devolviendo && <button type="button" className="btn-base btn-tertiary dc-devolver" disabled={ocupado} onClick={() => escribir(cargaBaja(ind.id), 'Indicador dado de baja.')}><Trash2 size={15} aria-hidden="true" /> Dar de baja</button>}
+              {acc.puedeReactivar && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => escribir(cargaReactivar(ind.id), 'Indicador reactivado.')}><RotateCcw size={15} aria-hidden="true" /> Reactivar</button>}
+              {acc.motivoNoAprueba && <p className="fi-pie__ayuda"><Info size={13} aria-hidden="true" /> {acc.motivoNoAprueba}</p>}
             </>
           )}
         </div>
