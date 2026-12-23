@@ -80,7 +80,7 @@ declare
   au uuid := '00000000-0000-0000-0000-0000000000a0';
   ficha jsonb := '{"custodio":"SEDUMOP","fuente_origen":"Prueba","linaje":"Levantamiento de prueba","sistema_coordenadas":"EPSG:6372","restriccion_uso":"pública"}';
   r text; n bigint; n2 bigint; n3 bigint; v_ind text; quien uuid; v_ban timestamptz; antes int;
-  p_ca uuid; p_ti uuid;
+  p_ca uuid; p_ti uuid; ids_perfil uuid[];
 begin
   -- api.perfil expone el id del PERFIL (no el id_usuario de GoTrue): se resuelve aqui, como superusuario.
   select id into p_ca from core.perfil where id_usuario = ca;
@@ -93,7 +93,9 @@ begin
     perform pg_temp.reg('H1.01 UPDATE directo de api.perfil.activo (' || (select rol from core.perfil where id_usuario = quien) || ') falla con 42501',
       r like '42501%', r);
   end loop;
-  perform pg_temp.reg('H1.02 Despues de esos intentos nadie cambio de estado', (select count(*) from core.perfil where not activo) = 0, '');
+  -- Se cuenta solo entre las 6 cuentas de esta prueba: la base real puede traer cuentas previas (algunas inactivas) que no son nuestras.
+  perform pg_temp.reg('H1.02 Despues de esos intentos nadie (de las cuentas de la prueba) cambio de estado',
+    (select count(*) from core.perfil where not activo and id_usuario in (ca, cb, ad, ti, t2, au)) = 0, '');
 
   perform pg_temp.yo(ti);
   r := pg_temp.intenta(format($q$update api.perfil set activo = false where id = %L$q$, p_ti));
@@ -117,7 +119,8 @@ begin
   perform pg_temp.sin_identidad();
   update core.perfil set activo = true, ambito = 'estatal', cve_mun = null, dependencia = null,
          rol = case id_usuario when ca then 'capturista' when cb then 'capturista' when ad then 'administrador'
-                               when ti then 'administrador_titular' when t2 then 'administrador_titular' else 'auditor' end;
+                               when ti then 'administrador_titular' when t2 then 'administrador_titular' else 'auditor' end
+   where id_usuario in (ca, cb, ad, ti, t2, au);   -- solo las 6 cuentas de la prueba: nunca las reales del ambiente (aunque sea dentro del ROLLBACK)
   perform pg_temp.sin_identidad();
   perform pg_temp.reg('H1.08 Ningun privilegio UPDATE (de tabla ni de columna) para anon, authenticated o public en api.perfil ni core.perfil',
     (select count(*) from (select grantee from information_schema.role_table_grants
@@ -130,9 +133,15 @@ begin
     (select count(*) from pg_policies where schemaname = 'core' and tablename = 'perfil' and cmd in ('UPDATE','ALL')) = 0, '');
 
   -- lo que SI debe seguir funcionando ------------------------------------------------------------------------------------------
-  perform pg_temp.yo(ti); n := pg_temp.cuenta('select 1 from api.perfil');
+  -- api.perfil expone el id del PERFIL: se toman los 6 ids de la prueba como superusuario y se filtra por ellos, para que el conteo
+  -- sea igual en una base limpia y en una con cuentas previas. El Capturista, en cambio, se cuenta SIN filtro: debe ver 1 sola fila
+  -- en toda la tabla (si viera otras, la politica de lectura estaria rota, y eso es justo lo que se prueba).
+  perform pg_temp.sin_identidad();
+  select array_agg(id) into ids_perfil from core.perfil where id_usuario in (ca, cb, ad, ti, t2, au);
+  perform pg_temp.yo(ti);
+  n := pg_temp.cuenta(format($q$select 1 from api.perfil where id = any (%L::uuid[])$q$, ids_perfil));
   perform pg_temp.yo(ca); n2 := pg_temp.cuenta('select 1 from api.perfil');
-  perform pg_temp.reg('H1.10 La lectura no cambia: el Titular ve a los 6, el Capturista solo su fila', n = 6 and n2 = 1, n || '/' || n2);
+  perform pg_temp.reg('H1.10 La lectura no cambia: el Titular ve a los 6 de la prueba, el Capturista solo su fila', n = 6 and n2 = 1, n || '/' || n2);
   perform pg_temp.yo(ca);
   perform pg_temp.reg('H1.11 api.mi_perfil sigue devolviendo la fila propia', pg_temp.cuenta('select 1 from api.mi_perfil') = 1, '');
   -- El hook de GoTrue corre como supabase_auth_admin. No se hace SET ROLE a ese rol: en el ambiente real quien corre las pruebas
@@ -173,7 +182,7 @@ begin
   r := pg_temp.intenta(format($q$select api.fn_dar_de_baja_usuario(%L)$q$, t2));
   perform pg_temp.sin_identidad();
   perform pg_temp.reg('H6.02 Con dos Titulares activos, uno puede dar de baja al otro: queda uno activo',
-    r = 'OK' and (select count(*) from core.perfil where rol = 'administrador_titular' and activo) = 1, r);
+    r = 'OK' and (select count(*) from core.perfil where rol = 'administrador_titular' and activo and id_usuario in (ti, t2)) = 1, r);
   perform pg_temp.yo(t2);
   r := pg_temp.intenta(format($q$select api.fn_dar_de_baja_usuario(%L)$q$, ca));
   perform pg_temp.sin_identidad();
