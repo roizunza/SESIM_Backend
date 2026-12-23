@@ -10,6 +10,8 @@ import RechazosCaptura from './RechazosCaptura';
 import RecorridoGeovisor from '../../geovisor/RecorridoGeovisor';
 import { entradaPendiente, consumirEntrada } from '../../../lib/sesim/entradaSesion';
 import { pendientesRechazo } from '../../../lib/sesim/catalogoApi';
+import { backend } from '../../../lib/sesim/supabase';
+import { capasAprobadasMias } from './reglasAprobadas';
 import { cargarArbolCapas } from '../../../lib/sesim/capas';
 import { CONFIG_INICIAL } from '../../../lib/sesim/estiloCapa';
 import PanelFab from '../comun/PanelFab';
@@ -99,6 +101,16 @@ const CapturistaLayout = () => {
 
   const capasTodas = useMemo(() => (arbol ? [...arbol.capasPorId.values()] : []), [arbol]);
   const capasMias = useMemo(() => capasTodas.filter((c) => ['borrador', 'revision'].includes(c.estatus)), [capasTodas]);
+  // «Aprobadas»: la capa no guarda quién la subió; «las mías» se reconoce por mi bitácora operativa (la base ya la limita a lo mío).
+  const [bitacoraMia, setBitacoraMia] = useState({ filas: [], error: '' });
+  useEffect(() => {
+    let vivo = true;
+    backend.leer('bitacora_operativa', { query: 'select=recurso_id,tabla,operacion&order=creado_en.desc&limit=1000' })
+      .then((filas) => { if (vivo) setBitacoraMia({ filas: Array.isArray(filas) ? filas : [], error: '' }); })
+      .catch((e) => { if (vivo) setBitacoraMia({ filas: [], error: e?.message || 'No se pudo leer tu bitácora.' }); });
+    return () => { vivo = false; };
+  }, [version]);
+  const capasAprobadas = useMemo(() => capasAprobadasMias(capasTodas, bitacoraMia.filas), [capasTodas, bitacoraMia]);
   const catalogoCapas = useMemo(() => (catalogo ? { ...catalogo, capa: capasTodas } : null), [catalogo, capasTodas]);
   const capasEnMapa = useMemo(() => [...activas].map((id) => arbol?.capasPorId.get(id)).filter(Boolean), [activas, arbol]);
   // La capa que se está subiendo también aparece en la simbología.
@@ -200,6 +212,8 @@ const CapturistaLayout = () => {
           catalogo={catalogo}
           rechazosCapas={rechazosCapas}
           capasMias={capasMias}
+          capasAprobadas={capasAprobadas}
+          errorAprobadas={bitacoraMia.error}
           arbol={arbol}
           activas={activas}
           onAlternarCapa={alternarCapa}
@@ -220,6 +234,7 @@ const CapturistaLayout = () => {
           onCambio={cargarRechazos}
           capas={capasTodas}
           onProponer={(id) => { setRechazos(false); abrirCapa('actualizar', id); }}
+          onCorregir={(id) => { setRechazos(false); abrirCapa('actualizar', id); }}
         />
       )}
 

@@ -11,6 +11,7 @@ import EstadoCarga from './components/plataforma/EstadoCarga';
 import Redirigir from './components/plataforma/Redirigir';
 import RutaInstitucional from './components/plataforma/RutaInstitucional';
 import RutaPorPerfil from './components/plataforma/RutaPorPerfil';
+import PaginaNoEncontrada from './components/plataforma/PaginaNoEncontrada';
 import { RUTAS, SECCIONES_INICIO } from './lib/rutas';
 import { PERFILES_SEMAFORO } from './lib/sesim/sesion';
 
@@ -55,9 +56,12 @@ function App() {
           <Route path="tablero" element={<RutaPorPerfil perfiles={PERFILES_SEMAFORO}>{diferido(SeguimientoTablero)}</RutaPorPerfil>}>
             <Route index element={diferido(VistaEjecutiva)} />
             <Route path="tecnica" element={<Redirigir a={RUTAS.tablero} />} /> {/* la vista Técnica se retiró: se conserva el enlace antiguo */}
+            <Route path="*" element={<Redirigir a={RUTAS.tablero} />} /> {/* ruta desconocida dentro del tablero: vuelve al tablero */}
           </Route>
+          <Route path="*" element={<Redirigir a={RUTAS.indicadores} />} /> {/* ruta desconocida dentro de Seguimiento: vuelve al inicio del módulo */}
         </Route>
         <Route path="admin" element={<Administracion />} />
+        <Route path="*" element={<PaginaNoEncontrada />} /> {/* cualquier otra dirección que no existe: página 404 */}
       </Route>
 
       <Route path="/admin-visor" element={<AdminLayout />}>

@@ -1,0 +1,15 @@
+/* Página 404: tarjeta centrada, solo tokens de paleta. */
+.no-encontrada { display: grid; place-items: center; min-height: 56vh; padding: clamp(24px, 6vw, 72px) 16px; }
+.no-encontrada__tarjeta {
+  width: min(560px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  padding: clamp(24px, 4vw, 40px); border-radius: 16px;
+  background: var(--pal-superficie, #FBF8F1); border: 1px solid var(--pal-linea, #D9CFB8);
+  color: var(--text-primary, var(--pal-sobre-beige, #2B2A27)); box-shadow: var(--shadow-sm, 0 2px 10px rgba(0, 0, 0, 0.08));
+}
+.no-encontrada__icono { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--pal-guinda, #9F2241) 10%, transparent); color: var(--pal-guinda, #9F2241); }
+.no-encontrada__codigo { font-family: var(--font-mono, monospace); font-size: 0.875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pal-guinda, #9F2241); }
+.no-encontrada h1 { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.2; color: var(--pal-guinda-inst, #7F1A33); }
+.no-encontrada__texto { hyphens: none; -webkit-hyphens: none; color: var(--text-secondary, var(--pal-gris, #6E6E70)); line-height: 1.6; max-width: 46ch; }
+.no-encontrada__texto code { overflow-wrap: anywhere; padding: 1px 6px; border-radius: 6px; background: var(--pal-superficie-2, #F3ECDD); }
+.no-encontrada .no-encontrada__accion { width: auto; align-self: center; margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; padding: 0 20px; text-decoration: none; }
+.no-encontrada__accion:focus-visible { outline: 2px solid var(--pal-guinda, #9F2241); outline-offset: 2px; }

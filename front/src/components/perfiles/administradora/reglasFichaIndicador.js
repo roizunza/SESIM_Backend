@@ -144,9 +144,12 @@ export const ROTULO_ESTADO = { nuevo: 'Nuevo', baja: 'De baja', aprobado: 'Aprob
 /**
  * Qué puede hacer cada perfil con la ficha (I2, K8, K9). `ind` = null → alta.
  *  · Administrador: da de alta y edita mientras NO esté aprobado (la base le impide tocar uno aprobado, aprobar o dar de baja).
- *  · Titular: solo revisa en pantalla; aprueba, retira la aprobación, da de baja y reactiva. «Rechazar con nota» se muestra
- *    bloqueado hasta el Bloque 4 (necesita la función nueva `api.fn_dictaminar_indicador`, aún sin migración).
+ *  · Titular: solo revisa en pantalla; aprueba, retira la aprobación, da de baja y reactiva. «Devolver con nota» NO se muestra
+ *    mientras la base no tenga la función nueva (migración 263, `api.fn_dictaminar_indicador`, aún sin aplicar): así no queda un botón muerto.
+ *    Cuando se aplique la 263, basta cambiar `DEVOLVER_INDICADOR_DISPONIBLE` a true y conectar el botón.
  */
+export const DEVOLVER_INDICADOR_DISPONIBLE = false;
+
 export function accionesFicha({ titular, ind }) {
   const estado = estadoIndicador(ind);
   const alta = estado === 'nuevo';
@@ -164,9 +167,9 @@ export function accionesFicha({ titular, ind }) {
     puedeRetirar: !!titular && aprobado,
     puedeBaja: !!titular && !alta && !baja,
     puedeReactivar: !!titular && baja,
-    rechazarVisible: !!titular && sinAprobar,
-    rechazarHabilitado: false, // Bloque 4
-    rechazarTexto: 'Aún no disponible: requiere una función nueva de la base de datos, pendiente de aprobación.',
+    rechazarVisible: !!titular && sinAprobar && DEVOLVER_INDICADOR_DISPONIBLE,
+    rechazarHabilitado: DEVOLVER_INDICADOR_DISPONIBLE,
+    rechazarTexto: 'Aún no disponible: requiere una función nueva de la base de datos (migración 263), pendiente de aprobación.',
   };
 }
 

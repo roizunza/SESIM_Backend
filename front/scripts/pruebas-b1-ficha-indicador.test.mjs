@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   UNIDADES_MEDIDA, FRECUENCIAS, TIPOS_META, RECOMENDADOS, SECCIONES,
   cumpleMinimo, recomendadoCumplido, medidor, estadoIndicador, accionesFicha,
-  formularioDe, validarFormulario, cargaGuardar, cargaAprobar, cargaRetirar, cargaBaja, cargaReactivar, vinculosDe,
+  formularioDe, validarFormulario, cargaGuardar, cargaAprobar, cargaRetirar, cargaBaja, cargaReactivar, vinculosDe, DEVOLVER_INDICADOR_DISPONIBLE,
 } from '../src/components/perfiles/administradora/reglasFichaIndicador.js';
 
 const base = { id: 'Accgir01', nombre: 'Propiedad de vehículos', id_eje: 2, id_sector: 'SD-04', id_fuente: 7, nivel_mir: 'Propósito',
@@ -87,7 +87,9 @@ test('Titular: solo revisa (I2); aprueba solo con el mínimo; retira, da de baja
   assert.equal(sin.puedeGuardar, false);
   assert.equal(sin.puedeAprobar, false);
   assert.match(sin.motivoNoAprueba, /tendencia o el valor de la meta/);
-  assert.equal(sin.rechazarVisible, true);
+  // 23-dic-2026: el botón «Devolver con nota» se oculta hasta aplicar la migración 263 (sin botones muertos en pantalla).
+  assert.equal(DEVOLVER_INDICADOR_DISPONIBLE, false);
+  assert.equal(sin.rechazarVisible, false);
   assert.equal(sin.rechazarHabilitado, false);
   assert.match(sin.rechazarTexto, /Aún no disponible/);
   const ok = accionesFicha({ titular: true, ind: { ...base, tendencia: 'Ascendente' } });

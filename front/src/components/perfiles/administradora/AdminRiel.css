@@ -9,8 +9,8 @@
 .adm-mesa .cap-cola { padding-top: 0; }
 .adm-mesa__cuerpo { border-radius: 16px 16px 16px 16px; margin-bottom: var(--cap-margen); }
 
-/* Pantallas bajas: el riel cabe entero sin recortes */
-@media (max-height: 760px) {
+/* Pantallas bajas: el riel cabe entero sin recortes (23-dic-2026: de 760 a 860 px al sumar «Trazabilidad»; con 13 íconos en 768 px de alto se cortaba la parte de abajo) */
+@media (max-height: 860px) {
   .adm-riel .cap-riel__btn, .cap-barra.adm-riel .cap-insignia { width: 42px; height: 42px; }
   .cap-barra.adm-riel { gap: 6px; padding: 10px 0; }
   .adm-riel__grupo { gap: 6px; }

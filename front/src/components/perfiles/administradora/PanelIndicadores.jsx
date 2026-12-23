@@ -27,7 +27,7 @@ export default function PanelIndicadores({ titular = false, onCambio: avisar, on
 
   return (
     <div className="cap-mesa">
-      <p className="cap-ayuda">{titular ? 'Aquí ves los indicadores con todos sus datos que esperan tu aprobación: los lees y los apruebas, o los rechazas con comentario. Si falta un dato, lo termina de llenar el Administrador.' : 'Aquí ves los indicadores a los que todavía les faltan datos por llenar (mínimo y recomendados). Cuando estén completos pasan al Titular.'} Para encontrar cualquiera del catálogo (aprobados incluidos), usa el buscador.</p>
+      <p className="cap-ayuda">{titular ? 'Aquí ves los indicadores con todos sus datos que esperan tu aprobación: los lees y los apruebas, o los devuelves con comentario. Si falta un dato, lo termina de llenar el Administrador.' : 'Aquí ves los indicadores a los que todavía les faltan datos por llenar (mínimo y recomendados). Cuando estén completos pasan al Titular.'} Para encontrar cualquiera del catálogo (aprobados incluidos), usa el buscador.</p>
       {!titular && <button type="button" className="cap-ver-todo" onClick={() => onAbrir?.(null)}><Plus size={14} aria-hidden="true" /> Nuevo indicador</button>}
       <input type="search" className="form-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar indicador…" aria-label="Buscar indicador" />
       {error && <p className="cap-vacio">No se pudo leer: {error}</p>}

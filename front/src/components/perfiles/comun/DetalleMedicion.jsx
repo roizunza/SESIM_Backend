@@ -107,7 +107,7 @@ export default function DetalleMedicion({ idMedicion, catalogo, puedeVerificar =
         {tab === 'ficha' && (
           <>
             {m.estado === 'rechazado' && comentarioRechazo && (
-              <div className="aviso aviso-error"><strong>Motivo del rechazo:</strong> {comentarioRechazo}</div>
+              <div className="aviso aviso-error"><strong>Motivo de la devolución:</strong> {comentarioRechazo}</div>
             )}
             <Dato etiqueta="Unidad territorial">{nombreUnidad(catalogo.unidades, m.id_unidad)} ({m.id_unidad})</Dato>
             <Dato etiqueta="Periodo">{periodo ? `${periodo.etiqueta} · ${periodo.fecha_inicio} a ${periodo.fecha_fin}` : '—'}</Dato>

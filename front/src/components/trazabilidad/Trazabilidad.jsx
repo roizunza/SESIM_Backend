@@ -14,7 +14,7 @@ import '../perfiles/administradora/BitacoraAdmin.css';
 import './Trazabilidad.css';
 
 /**
- * Trazabilidad (solo Auditor y Administrador Titular): la vida de UN elemento, de principio a fin.
+ * Trazabilidad (Auditor, Administrador y Administrador Titular; decisión de Rocío, 23-dic-2026): la vida de UN elemento, de principio a fin.
  * La Bitácora cuenta todo lo que pasa en el sistema, día por día; aquí se elige una capa, un instrumento o un
  * indicador y se ve su recorrido (subió → revisión → rechazo → reenvío → validada → pública…) y a qué está vinculado.
  * Todo viene del servidor; nada se guarda aquí. Solo consulta.
@@ -151,7 +151,7 @@ export default function Trazabilidad() {
   const vinculos = useMemo(() => (d && id ? vinculosDe(tipo, id, d) : null), [d, tipo, id]);
 
   if (!sesion) return <Navigate to="/admin" replace />;
-  if (!['auditor', 'administrador_titular'].includes(sesion.perfil)) return <Navigate to="/bitacora" replace />;
+  if (!['auditor', 'administrador', 'administrador_titular'].includes(sesion.perfil)) return <Navigate to="/bitacora" replace />;
 
   const ir = (t, i) => setParams({ tipo: t, id: i });
   const cambiarTipo = (t) => { setQ(''); setParams({ tipo: t }); };

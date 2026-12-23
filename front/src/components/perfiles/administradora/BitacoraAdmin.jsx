@@ -115,7 +115,7 @@ export default function BitacoraAdmin() {
           <h2><History size={22} aria-hidden="true" /> {auditor ? 'Bitácora de auditoría' : 'Bitácora de la administración'}</h2>
           <p>{titular ? 'Todo lo que pasa en el sistema.' : 'Todo lo que hace el equipo.'} Es un registro.</p>
         </div>
-        {(auditor || sesion?.perfil === 'administrador_titular') && <button type="button" className="mh-volver" onClick={() => navigate('/trazabilidad')}><Route size={16} /> Ver la trazabilidad</button>}
+        {['auditor', 'administrador', 'administrador_titular'].includes(sesion?.perfil) && <button type="button" className="mh-volver" onClick={() => navigate('/trazabilidad')}><Route size={16} /> Ver la trazabilidad</button>}
       </header>
 
       <div className="mh-cuerpo">

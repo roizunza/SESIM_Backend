@@ -8,7 +8,7 @@ export const ESTADOS = ['borrador', 'revision', 'rechazado', 'vigente_admin', 'v
 export const ETIQUETA_ESTADO = {
   borrador: 'Borrador',
   revision: 'En revisión',
-  rechazado: 'Rechazado',
+  rechazado: 'Devuelta',
   vigente_admin: 'Validado (uso interno)',
   vigente_publico: 'Publicado',
 };

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   History, LogOut, CircleHelp, CornerUpLeft, PencilLine, Hourglass, ClipboardList, PanelLeftOpen, PanelLeftClose,
-  ShieldCheck, Library, Briefcase, UploadCloud, RefreshCw, Search, ChevronRight, ArrowRight, Maximize2, Trash2,
+  ShieldCheck, Library, Briefcase, UploadCloud, RefreshCw, Search, ChevronRight, ArrowRight, Maximize2, Trash2, Globe2,
 } from 'lucide-react';
 import { cerrarSesion } from '../../../lib/sesim/sesion';
 import { ESTATUS_CAPA } from '../../../lib/sesim/capas';
@@ -24,7 +24,7 @@ const ESTADOS = [
   { id: 'devuelta', titulo: 'Devueltas', Icono: CornerUpLeft, que: 'La administración pidió correcciones. Tienes 10 días hábiles para retomarlas o quitarlas de tu lista.', sigue: 'Corrige y reenvía.' },
   { id: 'sin_enviar', titulo: 'Sin enviar', Icono: PencilLine, que: 'Las guardaste como borrador y la administración todavía no las ve.', sigue: 'Termínalas y envíalas a revisión.' },
   { id: 'revision', titulo: 'En revisión', Icono: Hourglass, que: 'Ya las enviaste. La administración las está revisando; mientras tanto no se pueden editar.', sigue: 'Esperar el dictamen.' },
-  { id: 'aprobada', titulo: 'Aprobadas', Icono: ShieldCheck, que: 'Validadas (uso interno) o publicadas (visibles al público). Ya forman parte del sistema.', sigue: 'Nada: quedan en el historial.' },
+  { id: 'aprobada', titulo: 'Aprobadas', Icono: ShieldCheck, que: 'Tus capas que ya fueron validadas (uso interno) o publicadas (visibles al público). Ya forman parte del sistema.', sigue: 'Nada que hacer: pulsa una para verla en el mapa. Si cambia, usa «Actualizar capa».' },
 ];
 
 export function Fila({ Icono, tipo, titulo, detalle, estado, alerta, activo, onClick }) {
@@ -120,7 +120,7 @@ export function TarjetaSubida({ subida, onContinuar, onDescartar }) {
 }
 
 /** Pestaña «Mi mesa de trabajo»: se elige el estado y se ve qué significa y qué sigue. */
-function Mesa({ lista, onAbrirRechazos, subida, onContinuarSubida, onDescartarSubida }) {
+function Mesa({ lista, onAbrirRechazos, subida, onContinuarSubida, onDescartarSubida, errorAprobadas = '' }) {
   const [elegido, setElegido] = useState(null);
   const cuenta = (id) => lista[id].length;
   const primero = ESTADOS.find((e) => cuenta(e.id) > 0)?.id ?? 'devuelta';
@@ -143,7 +143,8 @@ function Mesa({ lista, onAbrirRechazos, subida, onContinuarSubida, onDescartarSu
         <p><b>{est.titulo}.</b> {est.que}</p>
         <p className="cap-estadonota__sigue"><ArrowRight size={13} aria-hidden="true" /> {est.sigue}</p>
       </div>
-      {lista[sel].length === 0 && <p className="cap-vacio">No tienes nada en «{est.titulo.toLowerCase()}».</p>}
+      {sel === 'aprobada' && errorAprobadas && <p className="aviso aviso-error" role="alert">No se pudo leer tu historial para reconocer tus capas aprobadas: {errorAprobadas}</p>}
+      {lista[sel].length === 0 && !(sel === 'aprobada' && errorAprobadas) && <p className="cap-vacio">No tienes nada en «{est.titulo.toLowerCase()}».</p>}
       {lista[sel].map((f) => <Fila key={f.clave} {...f} />)}
       {sel === 'devuelta' && cuenta('devuelta') > 0 && <button type="button" className="cap-ver-todo" onClick={onAbrirRechazos}>Abrir la pantalla de devoluciones</button>}
     </>
@@ -152,7 +153,7 @@ function Mesa({ lista, onAbrirRechazos, subida, onContinuarSubida, onDescartarSu
 
 export default function CapturistaSidebar({
   abierto, setAbierto, esMovil, sesion, catalogo,
-  rechazosCapas = [], capasMias = [], arbol, activas, onAlternarCapa,
+  rechazosCapas = [], capasMias = [], capasAprobadas = [], errorAprobadas = '', arbol, activas, onAlternarCapa,
   onSubirCapa, onActualizarCapa, subida = null, onContinuarSubida, onDescartarSubida, onRechazos, onGuia, pestanaInicial = 'catalogo',
 }) {
   const navigate = useNavigate();
@@ -171,8 +172,13 @@ export default function CapturistaSidebar({
     }));
     capasMias.filter((c) => c.estatus === 'borrador').forEach((c) => L.sin_enviar.push({ clave: `c-${c.id}`, Icono: PencilLine, tipo: 'Capa', titulo: c.id, detalle: c.titulo, estado: 'Borrador · continuar', onClick: () => onActualizarCapa(c.id) }));
     capasMias.filter((c) => c.estatus === 'revision').forEach((c) => L.revision.push({ clave: `c-${c.id}`, Icono: Hourglass, tipo: 'Capa', titulo: c.id, detalle: c.titulo, estado: 'En revisión' }));
+    // Aprobadas: validadas (uso interno) o publicadas; pulsar una la enciende o apaga en el mapa.
+    capasAprobadas.forEach((c) => L.aprobada.push({
+      clave: `a-${c.id}`, Icono: c.estatus === 'vigente_publico' ? Globe2 : ShieldCheck, tipo: 'Capa', titulo: c.id, detalle: c.titulo,
+      estado: c.estatus === 'vigente_publico' ? 'Publicada · visible al público' : 'Validada · uso interno', activo: !!activas?.has?.(c.id), onClick: () => onAlternarCapa?.(c.id),
+    }));
     return L;
-  }, [rechazosCapas, capasMias, onRechazos, onActualizarCapa]);
+  }, [rechazosCapas, capasMias, capasAprobadas, activas, onAlternarCapa, onRechazos, onActualizarCapa]);
   const nAtender = lista.devuelta.length + lista.sin_enviar.length;
   const salir = () => { cerrarSesion(); navigate('/'); };
 
@@ -238,7 +244,7 @@ export default function CapturistaSidebar({
 
         <div className={`cap-carpeta cap-carpeta--${pestana === 'catalogo' ? 'explorar' : 'mesa'}`} role="tabpanel">
           {pestana === 'catalogo' && <Catalogo arbol={arbol} activas={activas} onAlternarCapa={onAlternarCapa} onActualizarCapa={onActualizarCapa} />}
-          {pestana === 'mesa' && <div className="cap-mesa"><Mesa lista={lista} onAbrirRechazos={onRechazos} subida={subida} onContinuarSubida={onContinuarSubida} onDescartarSubida={onDescartarSubida} /></div>}
+          {pestana === 'mesa' && <div className="cap-mesa"><Mesa lista={lista} errorAprobadas={errorAprobadas} onAbrirRechazos={onRechazos} subida={subida} onContinuarSubida={onContinuarSubida} onDescartarSubida={onDescartarSubida} /></div>}
         </div>
       </div>
 

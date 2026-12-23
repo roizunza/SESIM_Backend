@@ -3,6 +3,13 @@
   display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono, monospace); font-size: 0.875rem;
   letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-guinda);
 }
+.seguimiento__fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.seguimiento__volver {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; text-decoration: none;
+  font-size: 0.875rem; font-weight: 600; color: var(--sg-tinta, var(--c-guinda)); border: 1px solid var(--sg-borde, var(--border-color));
+  background: color-mix(in srgb, var(--sg-tinta, #fff) 6%, transparent);
+}
+.seguimiento__volver:hover { border-color: var(--sg-acento, var(--c-guinda)); background: color-mix(in srgb, var(--sg-acento, var(--c-guinda)) 14%, transparent); }
 .seguimiento__cabecera h1 { font-size: clamp(1.45rem, 2.6vw, 2rem); margin: 6px 0 4px; }
 .seguimiento__cabecera p { color: var(--text-secondary); line-height: 1.55; }
 

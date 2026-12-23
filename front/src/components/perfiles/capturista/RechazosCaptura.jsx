@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { X, RotateCcw, Send, EyeOff, Clock3, CornerUpLeft, CheckCircle2, Quote, RefreshCw } from 'lucide-react';
+import { X, RotateCcw, Send, EyeOff, Clock3, CornerUpLeft, CheckCircle2, Quote, RefreshCw, PencilLine } from 'lucide-react';
 import { pendientesRechazo, decidirRechazo, enviarCapaARevision, enviarInstrumentoARevision } from '../../../lib/sesim/catalogoApi';
 import { fechaCorta, fechaDia } from '../comun/formato';
 import './Rechazos.css';
@@ -28,7 +28,7 @@ function Plazo({ f }) {
   );
 }
 
-export default function RechazosCaptura({ sesion, onClose, onCambio, capas = [], onProponer }) {
+export default function RechazosCaptura({ sesion, onClose, onCambio, capas = [], onProponer, onCorregir }) {
   const [verCerrados, setVerCerrados] = useState(false);
   const [filas, setFilas] = useState([]);
   const [error, setError] = useState('');
@@ -52,6 +52,16 @@ export default function RechazosCaptura({ sesion, onClose, onCambio, capas = [],
   const ejecutar = async (fn) => {
     setError(''); setOcupado(true);
     try { await fn(); await cargar(); } catch (err) { setError(err.message); } finally { setOcupado(false); }
+  };
+  // «Retomar y corregir»: registra que la retomas y, si es una capa, abre de inmediato el cajón de edición con esa capa cargada.
+  const retomar = async (f) => {
+    setError(''); setOcupado(true);
+    try {
+      await decidirRechazo(f.id_dictamen, 'retomar');
+      await cargar();
+      setOcupado(false);
+      if (f.objeto_tipo === 'capa') onCorregir?.(f.objeto_id);
+    } catch (err) { setError(err.message); setOcupado(false); }
   };
   const reenviar = (f) => ejecutar(() => (f.objeto_tipo === 'capa' ? enviarCapaARevision(f.objeto_id) : enviarInstrumentoARevision(f.objeto_id)));
   // Si lo devuelto es la actualización de una capa ya vigente (no un borrador), se corrige proponiendo de nuevo.
@@ -101,7 +111,7 @@ export default function RechazosCaptura({ sesion, onClose, onCambio, capas = [],
             <div className="rc-acciones">
               {f.estado === 'pendiente' && (
                 <>
-                  <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => ejecutar(() => decidirRechazo(f.id_dictamen, 'retomar'))}><RotateCcw size={14} /> Retomar y corregir</button>
+                  <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => retomar(f)}><RotateCcw size={14} /> Retomar y corregir</button>
                   <button type="button" className="btn-base btn-tertiary" disabled={ocupado} onClick={() => ejecutar(() => decidirRechazo(f.id_dictamen, 'descartar'))}><EyeOff size={14} /> Quitar de mi lista</button>
                 </>
               )}
@@ -109,7 +119,12 @@ export default function RechazosCaptura({ sesion, onClose, onCambio, capas = [],
                 <>
                   {esActualizacion(f)
                     ? <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => onProponer?.(f.objeto_id)}><RefreshCw size={14} /> Proponer de nuevo</button>
-                    : <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => reenviar(f)}><Send size={14} /> Reenviar a revisión</button>}
+                    : (
+                      <>
+                        {f.objeto_tipo === 'capa' && onCorregir && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => onCorregir(f.objeto_id)}><PencilLine size={14} /> Abrir para corregir</button>}
+                        <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => reenviar(f)}><Send size={14} /> Reenviar a revisión</button>
+                      </>
+                    )}
                   <button type="button" className="btn-base btn-tertiary" disabled={ocupado} onClick={() => ejecutar(() => decidirRechazo(f.id_dictamen, 'descartar'))}><EyeOff size={14} /> Quitar</button>
                 </>
               )}

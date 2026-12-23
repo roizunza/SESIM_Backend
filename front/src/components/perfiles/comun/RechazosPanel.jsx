@@ -9,7 +9,7 @@ import { puedeReabrir, QUIEN_REABRE } from './reglasRechazos';
 import './Comun.css';
 
 /**
- * Rechazos con plazo (ER-4). Cuando la administración rechaza una capa o un instrumento, a quien lo envió le queda
+ * Devoluciones con plazo (ER-4). Cuando la administración devuelve una capa o un instrumento, a quien lo envió le queda
  * aquí un pendiente con 10 días hábiles (lunes a viernes, sin los días inhábiles del calendario) para decidir:
  *  · Retomar: se compromete a corregirlo (sigue en su lista) y puede reenviarlo a revisión.
  *  · Quitar de mi lista: lo descarta (no se borra nada; queda en el historial y un Administrador puede reabrirlo).
@@ -58,13 +58,13 @@ export default function RechazosPanel({ sesion, onClose, onCambio }) {
   return (
     <div className="panel-completo">
       <div className="panel-completo-cab">
-        <h3>{rol === 'capturista' ? 'Mis rechazos por atender' : 'Rechazos y plazos'}</h3>
+        <h3>{rol === 'capturista' ? 'Mis devoluciones por atender' : 'Devoluciones'}</h3>
         <button className="panel-detalle-cerrar" onClick={onClose} aria-label="Cerrar"><X size={20} /></button>
       </div>
       <div className="panel-completo-cuerpo">
         <section>
           <p className="text-muted" style={{ marginBottom: 8 }}>
-            Cada rechazo da <strong>10 días hábiles</strong> (lunes a viernes, sin días inhábiles) para decidir: retomarlo y corregirlo, o quitarlo de la lista.
+            Cada devolución da <strong>10 días hábiles</strong> (lunes a viernes, sin días inhábiles) para decidir: retomarlo y corregirlo, o quitarlo de la lista.
             Si el plazo se pasa, sale solo de la lista y nada se borra. Quién lo reabre: {QUIEN_REABRE}
           </p>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -75,10 +75,10 @@ export default function RechazosPanel({ sesion, onClose, onCambio }) {
 
         <section>
           <table className="tabla-sesim">
-            <thead><tr><th>Qué</th><th>Motivo del rechazo</th><th>Rechazó</th><th>Plazo</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Qué</th><th>Motivo de la devolución</th><th>Devolvió</th><th>Plazo</th><th>Estado</th><th></th></tr></thead>
             <tbody>
               {cargando && <tr><td colSpan={6} className="text-muted">Cargando…</td></tr>}
-              {!cargando && filas.length === 0 && <tr><td colSpan={6} className="text-muted">No hay rechazos {verCerrados ? '' : 'por atender'}.</td></tr>}
+              {!cargando && filas.length === 0 && <tr><td colSpan={6} className="text-muted">No hay devoluciones {verCerrados ? '' : 'por atender'}.</td></tr>}
               {filas.map((f) => {
                 const suyo = f.id_destinatario === sesion?.id;
                 return (

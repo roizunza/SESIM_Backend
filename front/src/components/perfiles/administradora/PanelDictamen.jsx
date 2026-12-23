@@ -33,7 +33,7 @@ const PanelDictamen = ({ medicion, sesion }) => {
   const hayEvidencia = Boolean(evidenciaVigenteDe(medicion.id, evidencias));
 
   const ejecutar = async (decision) => {
-    if (decision === 'rechazar' && !comentario.trim()) { setError('Escribe el motivo del rechazo.'); return; }
+    if (decision === 'rechazar' && !comentario.trim()) { setError('Escribe el motivo de la devolución.'); return; }
     setError('');
     setOcupado(true);
     try {
@@ -48,10 +48,10 @@ const PanelDictamen = ({ medicion, sesion }) => {
 
   return (
     <>
-      <textarea className="textarea-sesim" placeholder="Comentario (obligatorio para rechazar)…" value={comentario} onChange={(e) => setComentario(e.target.value)} />
+      <textarea className="textarea-sesim" placeholder="Comentario (obligatorio para devolver)…" value={comentario} onChange={(e) => setComentario(e.target.value)} />
       {error && <div className="aviso aviso-error">{error}</div>}
       <div className="fila-botones">
-        <button type="button" className="btn-base btn-peligro" disabled={ocupado} onClick={() => ejecutar('rechazar')}><XCircle size={15} /> Rechazar</button>
+        <button type="button" className="btn-base btn-peligro" disabled={ocupado} onClick={() => ejecutar('rechazar')}><XCircle size={15} /> Devolver</button>
         {medicion.estado === 'revision' ? (
           <button type="button" className="btn-base btn-exito" disabled={ocupado || !hayEvidencia} title={hayEvidencia ? '' : 'Sin evidencia no se puede validar'} aria-busy={ocupado} onClick={() => ejecutar('validar')}>
             {ocupado ? <Loader2 size={15} className="girando" /> : <CheckCircle size={15} />} Validar

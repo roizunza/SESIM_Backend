@@ -125,7 +125,7 @@ export default function PasoEstilo({ actualizar, vigente, sel, setSel, d, catego
         </div>
       )}
 
-      <p className="cc-nota"><Info size={14} aria-hidden="true" /> El contorno es el mismo color, más oscuro. Grosor y tamaño: {actualizar && d.pesos ? 'los de la capa actual' : 'automáticos'}. La transparencia es automática.{actualizar && cambiando ? (vigente ? ' El estilo nuevo se aplica cuando la administración apruebe la actualización; si la rechaza, la capa conserva el actual.' : ' El estilo nuevo se guarda con la capa.') : ''}</p>
+      <p className="cc-nota"><Info size={14} aria-hidden="true" /> El contorno es el mismo color, más oscuro. Grosor y tamaño: {actualizar && d.pesos ? 'los de la capa actual' : 'automáticos'}. La transparencia es automática.{actualizar && cambiando ? (vigente ? ' El estilo nuevo se aplica cuando la administración apruebe la actualización; si la devuelve, la capa conserva el actual.' : ' El estilo nuevo se guarda con la capa.') : ''}</p>
     </>
   );
 }

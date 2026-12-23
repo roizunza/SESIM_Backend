@@ -17,7 +17,7 @@ import './FichaIndicador.css';
  * Ficha del indicador (Bloque 1): el detalle se abre a la derecha, con el diseño del cajón del Capturista.
  *  · Administrador: da de alta y edita mientras el indicador no esté aprobado; ve el medidor «para aprobar» en vivo.
  *  · Titular: solo revisa en pantalla (I2). Aprueba, retira la aprobación, da de baja y reactiva.
- *    «Rechazar con nota» queda a la vista pero bloqueado hasta el Bloque 4 (función nueva de la base, pendiente de aprobación).
+ *    «Devolver con nota» se oculta mientras no se aplique la migración 263; antes quedaba bloqueado (función nueva de la base, pendiente de aprobación).
  * Todo se guarda con `api.fn_guardar_indicador`; la base decide por rol y vuelve a exigir la compuerta de aprobación.
  */
 
@@ -285,12 +285,12 @@ export default function FichaIndicador({ ind: inicial, titular, onClose, onCambi
             <>
               {acc.puedeAprobar && <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => ejecutar(cargaAprobar(ind.id), 'Indicador aprobado. Ya se mide y se muestra.')}><BadgeCheck size={15} aria-hidden="true" /> Aprobar</button>}
               {acc.estado === 'sin_aprobar' && !acc.puedeAprobar && <button type="button" className="btn-base btn-primary" disabled title={acc.motivoNoAprueba}><BadgeCheck size={15} aria-hidden="true" /> Aprobar</button>}
-              {acc.rechazarVisible && <button type="button" className="btn-base btn-tertiary" disabled={!acc.rechazarHabilitado} title={acc.rechazarTexto}><Ban size={15} aria-hidden="true" /> Rechazar con nota</button>}
+              {acc.rechazarVisible && <button type="button" className="btn-base btn-tertiary" disabled={!acc.rechazarHabilitado} title={acc.rechazarTexto}><Ban size={15} aria-hidden="true" /> Devolver con nota</button>}
               {acc.puedeRetirar && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => ejecutar(cargaRetirar(ind.id), 'Aprobación retirada: el indicador volvió a «sin aprobar».')}><CornerUpLeft size={15} aria-hidden="true" /> Retirar aprobación</button>}
               {acc.puedeBaja && <button type="button" className="btn-base btn-tertiary dc-devolver" disabled={ocupado} onClick={() => ejecutar(cargaBaja(ind.id), 'Indicador dado de baja.')}><Trash2 size={15} aria-hidden="true" /> Dar de baja</button>}
               {acc.puedeReactivar && <button type="button" className="btn-base btn-secondary" disabled={ocupado} onClick={() => ejecutar(cargaReactivar(ind.id), 'Indicador reactivado.')}><RotateCcw size={15} aria-hidden="true" /> Reactivar</button>}
               {acc.estado === 'sin_aprobar' && !acc.puedeAprobar && acc.motivoNoAprueba && <p className="fi-pie__ayuda"><Info size={13} aria-hidden="true" /> {acc.motivoNoAprueba}</p>}
-              {acc.rechazarVisible && <p className="fi-pie__ayuda">«Rechazar con nota»: {acc.rechazarTexto}</p>}
+              {acc.rechazarVisible && <p className="fi-pie__ayuda">«Devolver con nota»: {acc.rechazarTexto}</p>}
             </>
           )}
         </div>

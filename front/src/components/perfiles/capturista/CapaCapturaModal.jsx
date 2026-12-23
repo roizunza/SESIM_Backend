@@ -389,7 +389,7 @@ export default function CapaCapturaModal({ modo = 'nueva', capaInicial = null, c
                   )}
                   {base && enRevision && <div className="cc-aviso cc-aviso--error"><Info size={16} aria-hidden="true" /><span>Esta capa está <b>en revisión</b>: la administración todavía no la dictamina. Podrás proponer una actualización cuando quede vigente.</span></div>}
                   {base && propuestaPendiente && <div className="cc-aviso cc-aviso--error"><Info size={16} aria-hidden="true" /><span>Esta capa <b>ya tiene una actualización esperando dictamen</b>. Cuando la administración la resuelva podrás proponer otra.</span></div>}
-                  {base && vigente && !propuestaPendiente && <div className="cc-aviso cc-aviso--info"><Info size={16} aria-hidden="true" /><span>La capa está <b>{ESTATUS_CAPA[base.estatus]}</b>. Tu archivo se envía como <b>propuesta</b>: la capa actual se queda como está y la administración aprueba o rechaza el cambio con tu justificación.</span></div>}
+                  {base && vigente && !propuestaPendiente && <div className="cc-aviso cc-aviso--info"><Info size={16} aria-hidden="true" /><span>La capa está <b>{ESTATUS_CAPA[base.estatus]}</b>. Tu archivo se envía como <b>propuesta</b>: la capa actual se queda como está y la administración aprueba o devuelve el cambio con tu justificación.</span></div>}
                   {base && base.estatus === 'borrador' && <div className="cc-aviso cc-aviso--info"><Info size={16} aria-hidden="true" /><span>La capa está en <b>borrador</b>: el archivo nuevo reemplaza al actual y puedes seguir editando antes de enviarla.</span></div>}
                 </>
               )}

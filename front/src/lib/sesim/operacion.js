@@ -231,7 +231,7 @@ export function guardarMedicion(sesion, datos) {
     const m = s.medicion_indicador.find((x) => x.id === id);
     if (!m) throw new Error('Medición no encontrada.');
     if (m.usuario_captura !== sesion.id) throw new Error('Solo quien capturó la medición puede editarla.');
-    if (!['borrador', 'rechazado'].includes(m.estado)) throw new Error('Solo se editan mediciones en borrador o rechazadas.');
+    if (!['borrador', 'rechazado'].includes(m.estado)) throw new Error('Solo se editan mediciones en borrador o devueltas.');
     const previo = { ...m };
     Object.assign(m, fila);
     registrar(s, { sesion, tabla_afectada: 'medicion_indicador', id_registro: m.id, accion: 'UPDATE', datos_previos: previo, datos_nuevos: m });
@@ -282,7 +282,7 @@ export async function adjuntarEvidencia(sesion, idMedicion, archivo, tipo_docume
   const m = estado.medicion_indicador.find((x) => x.id === idMedicion);
   if (!m) throw new Error('Guarde la medición antes de adjuntar evidencia.');
   if (m.usuario_captura !== sesion?.id) throw new Error('Solo quien capturó la medición sube su evidencia.');
-  if (!['borrador', 'rechazado'].includes(m.estado)) throw new Error('La evidencia solo se modifica en borrador o rechazado.');
+  if (!['borrador', 'rechazado'].includes(m.estado)) throw new Error('La evidencia solo se modifica en borrador o devuelta.');
   const hash = await sha256Hex(archivo);
   if (estado.evidencia_medicion.some((e) => e.hash_archivo === hash)) throw new Error('Ese archivo ya está registrado como evidencia (hash duplicado).');
   const s = clonar();
@@ -308,7 +308,7 @@ export function quitarEvidencia(sesion, idEvidencia) {
   const ev = s.evidencia_medicion.find((e) => e.id === idEvidencia);
   const m = ev && s.medicion_indicador.find((x) => x.id === ev.id_medicion);
   if (!ev || !m || m.usuario_captura !== sesion?.id || !['borrador', 'rechazado'].includes(m.estado)) {
-    throw new Error('Solo se retira evidencia propia de una medición en borrador o rechazada.');
+    throw new Error('Solo se retira evidencia propia de una medición en borrador o devuelta.');
   }
   s.evidencia_medicion = s.evidencia_medicion.filter((e) => e.id !== idEvidencia);
   registrar(s, { sesion, tabla_afectada: 'evidencia_medicion', id_registro: idEvidencia, accion: 'DELETE', datos_previos: ev });
@@ -349,7 +349,7 @@ export function fnTransicionEstado(sesion, idMedicion, estadoNuevo, comentario =
   if ((estadoNuevo === 'revision' || estadoNuevo === 'vigente_admin') && evidencias < 1) {
     throw new Error('Se requiere al menos una evidencia documental.');
   }
-  if (estadoNuevo === 'rechazado' && !String(comentario).trim()) throw new Error('El rechazo requiere un comentario.');
+  if (estadoNuevo === 'rechazado' && !String(comentario).trim()) throw new Error('La devolución requiere un comentario.');
 
   const previo = { ...m };
   m.estado = estadoNuevo;

@@ -401,7 +401,7 @@ export function crearCliente({
     if (!r.ok) {
       let d = {}; try { d = await r.json(); } catch { /* sin cuerpo */ }
       const msg = r.status === 400 || r.status === 403
-        ? 'No se pudo subir el archivo: la medición no es suya, no está en borrador o rechazada, o el archivo no cumple (PDF, JPG o PNG de hasta 10 MB).'
+        ? 'No se pudo subir el archivo: la medición no es suya, no está en borrador o devuelta, o el archivo no cumple (PDF, JPG o PNG de hasta 10 MB).'
         : (d.message || d.error || `No se pudo subir el archivo (${r.status}).`);
       throw new ErrorSesim(msg, { status: r.status, codigo: d.error || 'subida' });
     }

@@ -65,7 +65,7 @@ function pasoOperativo(r, tipo) {
     return { ...base, clave: 'propuesta', titulo: 'Actualización propuesta', tono: 'info', detalle: p.motivo, nota: p.justificacion, notaDe: 'Justificación' };
   }
   if (tipo === 'capa' && nuevos.ultima_actualizacion_rechazada && !previos.ultima_actualizacion_rechazada) {
-    return { ...base, clave: 'devuelta', titulo: 'Actualización rechazada', tono: 'bad', nota: nuevos.ultima_actualizacion_rechazada.motivo_rechazo, notaDe: 'Motivo', retorno: true };
+    return { ...base, clave: 'devuelta', titulo: 'Actualización devuelta', tono: 'bad', nota: nuevos.ultima_actualizacion_rechazada.motivo_rechazo, notaDe: 'Motivo', retorno: true };
   }
   if (tipo === 'capa' && nuevos.ultima_actualizacion && JSON.stringify(nuevos.ultima_actualizacion) !== JSON.stringify(previos.ultima_actualizacion)) {
     return { ...base, clave: 'actualizada', titulo: 'Actualización aprobada', tono: 'ok', detalle: `${nuevos.ultima_actualizacion.n_elementos} elementos` };

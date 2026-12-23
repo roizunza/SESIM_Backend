@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   History, LogOut, PanelLeftClose, ShieldCheck, Library, ClipboardCheck, RefreshCw, Hourglass, BadgeCheck,
-  CornerUpLeft, KeyRound, ArrowRight, CircleHelp, FileText, ChartColumn, Hourglass as Reloj, LayoutDashboard, Table2,
+  CornerUpLeft, KeyRound, ArrowRight, CircleHelp, FileText, ChartColumn, Hourglass as Reloj, LayoutDashboard, Table2, Route,
 } from 'lucide-react';
 import { cerrarSesion } from '../../../lib/sesim/sesion';
 import { backend } from '../../../lib/sesim/supabase';
@@ -20,7 +20,7 @@ import './AdminRiel.css';
  *  · Arriba (trabajo): Por dictaminar · Capas del mapa · Instrumentos · Indicadores · Usuarios (solo el Titular).
  *      «Por dictaminar» es la bandeja de hoy (capas, y para el Titular instrumentos e indicadores); en el Bloque 3 pasa a ser «Pendientes».
  *      Instrumentos e Indicadores abren su lista en la mesa; Capas abre el catálogo del mapa; Usuarios abre su ventana.
- *  · Abajo (transversal): Devoluciones y plazos · Historial · Guía · Salir.
+ *  · Abajo (transversal): Devoluciones · Trazabilidad · Historial · Guía · Salir.
  *  · Un clic en la entrada que ya está abierta pliega la mesa (queda solo el riel y el mapa completo).
  *  · El detalle (la ficha del indicador, el dictamen de una capa) nunca se abre aquí: es el modal de la derecha, montado por el layout.
  *  · Celular: el panel es un cajón con las entradas en una franja arriba y la mesa debajo.
@@ -92,7 +92,8 @@ export default function AdministradorSidebar({
       </nav>
       <span className="cap-riel__sep" />
       <nav className="adm-riel__grupo" aria-label="General">
-        <BotonRiel Icono={CornerUpLeft} rotulo="Devoluciones y plazos" n={nRechazos} onClick={onRechazos} />
+        <BotonRiel Icono={CornerUpLeft} rotulo="Devoluciones" n={nRechazos} onClick={onRechazos} />
+        <BotonRiel Icono={Route} rotulo="Trazabilidad" onClick={() => navigate('/trazabilidad')} />
         <BotonRiel Icono={History} rotulo="Historial (bitácora)" extra="cap-bitacora" onClick={() => navigate('/bitacora')} />
         {onGuia && <BotonRiel Icono={CircleHelp} rotulo="Guía" extra="cap-guia-btn" onClick={onGuia} />}
         <BotonRiel Icono={LogOut} rotulo="Cerrar sesión" onClick={salir} />

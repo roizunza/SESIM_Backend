@@ -14,9 +14,9 @@ import './AdminPerfil.css';
  * Ficha y dictamen de una capa (Administrador y Administrador Titular). Todo se manda al servidor:
  *  · capa EN REVISIÓN      → Validar (pasa a uso interno) o Devolver con el motivo.
  *  · capa VALIDADA         → Publicar (exige restricción de uso «pública», que se define aquí) o Devolver.
- *  · actualización PROPUESTA de una capa vigente → Aprobar o Rechazar con el motivo.
+ *  · actualización PROPUESTA de una capa vigente → Aprobar o Devolver con el motivo.
  * Cuatro ojos: quien envió o propuso no resuelve lo suyo (el servidor lo impide y aquí se muestra su mensaje).
- * Devolver y rechazar exigen un motivo; abre el plazo de 10 días hábiles de quien lo envió.
+ * Devolver exige un motivo; abre el plazo de 10 días hábiles de quien lo envió.
  */
 /** Valor largo (p. ej. el linaje): se recorta y se despliega. */
 function Valor({ texto }) {
@@ -159,7 +159,7 @@ export default function DictamenCapa({ capa, onClose, onHecho, onVerEnMapa, solo
           {!soloLectura && (prop || ['revision', 'vigente_admin'].includes(capa.estatus)) && !hecho && (
             <section className="dc-bloque" aria-label="Dictamen">
               <h4>Tu dictamen</h4>
-              <label className="dc-campo">Motivo o comentario <small>{necesitaMotivo ? 'Obligatorio solo si devuelves o rechazas.' : ''}</small>
+              <label className="dc-campo">Motivo o comentario <small>{necesitaMotivo ? 'Obligatorio solo si devuelves.' : ''}</small>
                 <textarea rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Dile al equipo qué debe corregir, o deja un comentario." />
               </label>
               <div className="dc-botones">
@@ -167,8 +167,8 @@ export default function DictamenCapa({ capa, onClose, onHecho, onVerEnMapa, solo
                 {!prop && capa.estatus === 'revision' && <button type="button" className="btn-base btn-primary" disabled={ocupado} onClick={() => ejecutar(() => dictaminarCapa(capa.id, 'validar', motivo || null), 'Capa validada: ya es de uso interno.')}><BadgeCheck size={15} aria-hidden="true" /> Validar</button>}
                 {!prop && capa.estatus === 'vigente_admin' && <button type="button" className="btn-base btn-primary" disabled={ocupado || !publica} title={publica ? '' : 'Primero define la restricción de uso como «pública».'} onClick={() => ejecutar(() => dictaminarCapa(capa.id, 'publicar', motivo || null), 'Capa publicada: ya la ve el público.')}><Globe2 size={15} aria-hidden="true" /> Publicar</button>}
                 <button type="button" className="btn-base btn-tertiary dc-devolver" disabled={ocupado || necesitaMotivo}
-                  onClick={() => ejecutar(() => (prop ? resolverActualizacionCapa(capa.id, 'rechazar', motivo) : dictaminarCapa(capa.id, 'rechazar', motivo)), prop ? 'Actualización rechazada. Quien la propuso tiene 10 días hábiles para decidir.' : 'Capa devuelta. Quien la envió tiene 10 días hábiles para decidir.')}>
-                  <CornerUpLeft size={15} aria-hidden="true" /> {prop ? 'Rechazar' : 'Devolver'}
+                  onClick={() => ejecutar(() => (prop ? resolverActualizacionCapa(capa.id, 'rechazar', motivo) : dictaminarCapa(capa.id, 'rechazar', motivo)), prop ? 'Actualización devuelta. Quien la propuso tiene 10 días hábiles para decidir.' : 'Capa devuelta. Quien la envió tiene 10 días hábiles para decidir.')}>
+                  <CornerUpLeft size={15} aria-hidden="true" /> Devolver
                 </button>
               </div>
               {!prop && capa.estatus === 'vigente_admin' && !publica && <p className="dc-nota"><Info size={14} aria-hidden="true" /> «Publicar» se activa cuando la restricción de uso es «pública».</p>}

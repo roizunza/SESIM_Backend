@@ -45,7 +45,7 @@ export function deOperativa(r, yo) {
   }
   if (!esInst && nuevos.ultima_actualizacion_rechazada && !previos.ultima_actualizacion_rechazada) {
     const p = nuevos.ultima_actualizacion_rechazada;
-    return { ...base, tipo: 'devoluciones', Icono: CornerUpLeft, estado: 'devuelta', frase: `${dice(q, 'rechazó', 'Rechazaste')} la actualización de ${r.recurso_id}${t}`, nota: p.motivo_rechazo, notaDe: 'Motivo' };
+    return { ...base, tipo: 'devoluciones', Icono: CornerUpLeft, estado: 'devuelta', frase: `${dice(q, 'devolvió', 'Devolviste')} la actualización de ${r.recurso_id}${t}`, nota: p.motivo_rechazo, notaDe: 'Motivo' };
   }
   if (!esInst && nuevos.ultima_actualizacion && JSON.stringify(nuevos.ultima_actualizacion) !== JSON.stringify(previos.ultima_actualizacion)) {
     return { ...base, tipo: 'actualizaciones', Icono: ShieldCheck, estado: 'aprobada', frase: `${dice(q, 'aprobó', 'Aprobaste')} la actualización de ${r.recurso_id}${t}`, detalle: `${nuevos.ultima_actualizacion.n_elementos} elementos · corte ${nuevos.ultima_actualizacion.fecha_corte}` };

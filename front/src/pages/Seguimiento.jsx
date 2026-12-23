@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BarChart3, ListChecks, X, Activity } from 'lucide-react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ArrowLeft, BarChart3, ListChecks, X, Activity } from 'lucide-react';
 import { useCatalogo } from '../lib/sesim/useCatalogo';
 import { useFiltros, filtrosActivos } from '../lib/sesim/filtrosGlobales';
 import { RUTAS } from '../lib/rutas';
@@ -60,7 +60,10 @@ export default function Seguimiento() {
     <div className={`seguimiento${enTablero ? ' seguimiento--tablero' : ''}`}>
       <div className="seguimiento__barra">
       <header className="seguimiento__cabecera">
-        <span className="seguimiento__antetitulo"><Activity size={13} aria-hidden="true" /> Seguimiento</span>
+        <div className="seguimiento__fila">
+          <Link to={RUTAS.mapaInstitucional} className="seguimiento__volver"><ArrowLeft size={15} aria-hidden="true" /> Regresar al mapa</Link>
+          <span className="seguimiento__antetitulo"><Activity size={13} aria-hidden="true" /> Seguimiento</span>
+        </div>
         <h1>Seguimiento de indicadores</h1>
         <p>Resultados publicados y validados del SESIM. Los filtros que elija se conservan al cambiar de vista.</p>
       </header>
