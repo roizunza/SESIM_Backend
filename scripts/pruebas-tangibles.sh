@@ -52,7 +52,7 @@ echo ""; echo "[1] Inicio de sesion real y rol en el pase de sesion"
 T_CAP="$(login sesimcapturista1@gmail.com)"
 T_AUD="$(login sesimauditor1@gmail.com)"
 T_ADM="$(login sesimadmin@gmail.com)"
-T_TIT="$(login sesimadminvip@gmail.com)"
+T_TIT="$(login sesimadmintitular@gmail.com)"
 for par in "capturista:$T_CAP" "auditor:$T_AUD" "administrador:$T_ADM" "administrador_titular:$T_TIT"; do
   esperado="${par%%:*}"; tok="${par#*:}"
   if [ -z "$tok" ]; then echo "    $esperado: no se obtuvo token"; falla "login de $esperado (¿corriste sembrar.sh?)"; continue; fi

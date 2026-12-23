@@ -353,7 +353,7 @@ export const CUENTAS_DEMOSTRACION = [
   { correo: 'administrador@campeche.gob.mx', password: 'administrador', nombre: 'Administrador', rol: 'administrador' },
   { correo: 'auditor@campeche.gob.mx', password: 'auditor', nombre: 'Auditor', rol: 'auditor' },
   { correo: 'capturista@campeche.gob.mx', password: 'capturista', nombre: 'Capturista', rol: 'capturista' },
-  { correo: 'sesimadminvip@gmail.com', password: PASSWORD_DEV, nombre: 'Administrador titular de prueba', rol: 'administrador_titular' },
+  { correo: 'sesimadmintitular@gmail.com', password: PASSWORD_DEV, nombre: 'Administrador titular de prueba', rol: 'administrador_titular' },
   { correo: 'sesimadmin@gmail.com', password: PASSWORD_DEV, nombre: 'Administrador de prueba', rol: 'administrador' },
   { correo: 'sesimauditor1@gmail.com', password: PASSWORD_DEV, nombre: 'Auditor de prueba 1', rol: 'auditor' },
   { correo: 'sesimauditor2@gmail.com', password: PASSWORD_DEV, nombre: 'Auditor de prueba 2', rol: 'auditor' },

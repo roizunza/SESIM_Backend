@@ -10,11 +10,16 @@ verificar contra una corrida real en este entorno -- ver
 docs/decisiones-pendientes.md). Pasar por la Admin API de GoTrue, en cambio,
 es estable independientemente de la version.
 
-Esto NO es un endpoint HTTP (a diferencia de POST /admin/alta-usuario en
-main.py): es un script de una sola vez que se corre a mano, con el
+Esto NO es un endpoint HTTP: es un script que se corre a mano, con el
 service_role, precisamente para resolver el problema del "huevo y la
 gallina" -- crear las primeras cuentas cuando todavia no existe ningun
-administrador_titular que pueda llamar a /admin/alta-usuario.
+administrador_titular que pueda emitir invitaciones (el alta directa por
+HTTP, /admin/alta-usuario, se elimino en el Bloque 1: hoy las personas
+nuevas entran por invitacion).
+
+Tambien renombra cuentas de desarrollo que ya existen en la base (ver
+RENOMBRES): lo hace por la Admin API de GoTrue, de modo que la cuenta
+conserva su id, su perfil y su bitacora y no se crea un segundo Titular.
 
 Uso (con el entorno ya arriba -- ver README.md):
 
@@ -57,7 +62,7 @@ CUENTAS = [
         "rol": "administrador",
     },
     {
-        "correo": "sesimadminvip@gmail.com",
+        "correo": "sesimadmintitular@gmail.com",
         "nombre": "Administrador titular de prueba",
         "rol": "administrador_titular",
     },
@@ -71,6 +76,15 @@ CUENTAS = [
         "nombre": "Auditor de prueba 2",
         "rol": "auditor",
     },
+]
+
+# Renombres de cuentas de desarrollo: (correo anterior, correo nuevo). Se aplican
+# ANTES de crear las cuentas de CUENTAS y solo si existe la anterior y no la nueva
+# (si existen las dos, no se toca ninguna y se avisa: lo decide una persona).
+# Es idempotente: en una base ya renombrada o en una base nueva no hace nada.
+# 23-dic-2026, decision de Rocio: el Titular de prueba pasa a llamarse "admintitular".
+RENOMBRES = [
+    ("sesimadminvip@gmail.com", "sesimadmintitular@gmail.com"),
 ]
 
 
@@ -98,6 +112,82 @@ def _crear_en_auth_users(correo: str) -> str:
     return respuesta.json()["id"]
 
 
+def _renombrar_en_gotrue(id_usuario: str, correo_nuevo: str) -> None:
+    """PUT /admin/users/<id>: cambia el correo de la MISMA cuenta (mismo id). No toca la contrasena."""
+    respuesta = httpx.put(
+        f"{GOTRUE_INTERNAL_URL}/admin/users/{id_usuario}",
+        headers={
+            "Authorization": f"Bearer {SERVICE_ROLE_KEY}",
+            "apikey": SERVICE_ROLE_KEY,
+        },
+        json={"email": correo_nuevo, "email_confirm": True},
+        timeout=10,
+    )
+    respuesta.raise_for_status()
+
+
+def _identidad_conserva_correo(cur, id_usuario: str, correo: str) -> bool:
+    cur.execute(
+        "select 1 from auth.identities where user_id = %s and provider = 'email' "
+        "and lower(identity_data->>'email') = lower(%s)",
+        (id_usuario, correo),
+    )
+    return cur.fetchone() is not None
+
+
+def renombrar_cuentas(conn, renombres, renombrar=_renombrar_en_gotrue):
+    """Aplica los renombres. Devuelve (problemas, bloqueados):
+      problemas  = cuantos NO pudieron aplicarse o quedaron a medias (0 = todo bien);
+      bloqueados = correos NUEVOS que la semilla NO debe crear despues: si el renombre fallo, crear el correo nuevo
+                   dejaria dos cuentas Titular (la anterior sigue viva)."""
+    problemas = 0
+    bloqueados = set()
+    for viejo, nuevo in renombres:
+        with conn.cursor() as cur:
+            id_viejo = _usuario_existente(cur, viejo)
+            id_nuevo = _usuario_existente(cur, nuevo)
+        conn.commit()
+        if id_viejo is None:
+            print(f"==> renombre: nada que hacer, no existe {viejo}")
+            continue
+        if id_nuevo is not None:
+            print(
+                f"    ADVERTENCIA: existen {viejo} y {nuevo}; no se toca ninguna. "
+                "Decide a mano cual se conserva (no se crea ni se borra nada).",
+                file=sys.stderr,
+            )
+            problemas += 1
+            bloqueados.add(nuevo)
+            continue
+        print(f"==> renombrando {viejo} -> {nuevo} (id {id_viejo})")
+        try:
+            renombrar(id_viejo, nuevo)
+        except httpx.HTTPError as exc:
+            detalle = getattr(getattr(exc, "response", None), "text", "") or str(exc)
+            print(f"    ERROR renombrando {viejo}: {detalle}", file=sys.stderr)
+            problemas += 1
+            bloqueados.add(nuevo)
+            continue
+        with conn.cursor() as cur:
+            id_ahora = _usuario_existente(cur, nuevo)
+            identidad_vieja = _identidad_conserva_correo(cur, id_viejo, viejo)
+            identidad_nueva = _identidad_conserva_correo(cur, id_viejo, nuevo)
+        conn.commit()
+        if id_ahora != id_viejo:
+            print(f"    ERROR: despues del PUT, {nuevo} no apunta al id {id_viejo} (apunta a {id_ahora}). Revisar.", file=sys.stderr)
+            problemas += 1
+        elif identidad_vieja:
+            print(
+                f"    ERROR: GoTrue cambio el correo de auth.users pero auth.identities aun trae {viejo}. "
+                "No se corrige por SQL; pega esta salida para decidir.",
+                file=sys.stderr,
+            )
+            problemas += 1
+        else:
+            print(f"    listo: mismo id, auth.identities {'actualizada' if identidad_nueva else 'sin identidad de correo que actualizar'}")
+    return problemas, bloqueados
+
+
 def main():
     # Candado de ambiente (Ciclo 2): las cuentas de prueba tienen contrasena
     # conocida; jamas deben existir en produccion.
@@ -105,7 +195,11 @@ def main():
         print("ABORTADO: APP_ENV=produccion. La semilla de desarrollo no corre en produccion.", file=sys.stderr)
         sys.exit(1)
     with psycopg2.connect(DATABASE_URL) as conn:
+        problemas, bloqueados = renombrar_cuentas(conn, RENOMBRES)
         for cuenta in CUENTAS:
+            if cuenta["correo"] in bloqueados:
+                print(f"==> se omite {cuenta['correo']}: su renombre fallo y crearla dejaria dos cuentas", file=sys.stderr)
+                continue
             with conn.cursor() as cur:
                 id_usuario = _usuario_existente(cur, cuenta["correo"])
 
@@ -134,6 +228,9 @@ def main():
                 )
             conn.commit()
 
+    if problemas:
+        print(f"==> semilla aplicada, pero {problemas} renombre(s) con problema (ver arriba)", file=sys.stderr)
+        sys.exit(1)
     print("==> semilla aplicada")
 
 

@@ -61,7 +61,7 @@ Confirmada por Ismael (reemplaza la propuesta original con sufijos
 | Capturista 1 | `sesimcapturista1@gmail.com` |
 | Capturista 2 | `sesimcapturista2@gmail.com` |
 | Administrador | `sesimadmin@gmail.com` |
-| Administrador titular | `sesimadminvip@gmail.com` |
+| Administrador titular | `sesimadmintitular@gmail.com` |
 | Auditor 1 | `sesimauditor1@gmail.com` |
 | Auditor 2 | `sesimauditor2@gmail.com` |
 

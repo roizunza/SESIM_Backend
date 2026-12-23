@@ -33,7 +33,7 @@ Cubre: login válido y los 4 roles; contraseña, correo y apikey incorrectos; se
 - Prueba 17: el servicio de procesos rechaza correos `.test` (422) y el cliente mostraba `[object Object]`. Se corrigió el correo de la prueba y el cliente ahora muestra el mensaje real.
 
 ## 4. Cuentas de desarrollo (contraseña `SesimDev2026!`)
-Titular `sesimadminvip@gmail.com` · Administrador `sesimadmin@gmail.com` · Auditores `sesimauditor1/2@gmail.com` · Capturistas `sesimcapturista1/2@gmail.com`.
+Titular `sesimadmintitular@gmail.com` · Administrador `sesimadmin@gmail.com` · Auditores `sesimauditor1/2@gmail.com` · Capturistas `sesimcapturista1/2@gmail.com`.
 
 ## 5. Límites conocidos
 - Siguen locales en el navegador (con banner visible): mediciones, evidencias, dictámenes, hallazgos, invitaciones y catálogos estáticos. Se conectan en los Ciclos 4 a 8.
