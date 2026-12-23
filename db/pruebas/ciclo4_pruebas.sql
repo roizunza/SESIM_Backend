@@ -118,13 +118,22 @@ begin
   r := pg_temp.intenta($q$select api.fn_guardar_indicador('{"id":"ZZ01","id_eje":5,"id_sector":"SD-01","id_fuente":1,"nombre":"Indicador de prueba","nivel_mir":"Propósito","estatus_aprobado":true}')$q$);
   perform pg_temp.reg('G08 No se aprueba un indicador sin tendencia ni cifra de meta (23514)', r like '23514%', r);
   perform pg_temp.yo(ad);
-  r := pg_temp.intenta($q$select api.fn_guardar_indicador('{"id":"ZZ01","id_eje":5,"id_sector":"SD-01","id_fuente":1,"nombre":"Indicador de prueba","nivel_mir":"Propósito","tendencia":"Ascendente","valor_meta":10}')$q$);
+  r := pg_temp.intenta($q$select api.fn_guardar_indicador('{"id":"ZZ01","id_eje":5,"id_sector":"SD-01","id_fuente":1,"nombre":"Indicador de prueba","nivel_mir":"Propósito","tendencia":"Ascendente","valor_meta":10,"unidad_medida":"unidades","base_medicion":"Prueba","frecuencia_medicion":"anual","tipo_meta":"absoluta"}')$q$);
   perform pg_temp.reg('G09a El Administrador sube un indicador (queda sin aprobar) con su eje principal',
     r = 'OK' and (select count(*) from core.indicador_eje where id_indicador='ZZ01' and id_eje=5 and principal) = 1
     and (select not estatus_aprobado from core.indicador where id='ZZ01'), r);
   perform pg_temp.yo(ad);
   r := pg_temp.intenta($q$select api.fn_guardar_indicador('{"id":"ZZ01","estatus_aprobado":true}')$q$);
   perform pg_temp.reg('G09b El Administrador no aprueba indicadores (42501: solo el Titular)', r like '42501%', r);
+  -- Bloque 2 (263): aprobar exige que el Administrador lo haya enviado a revision (el indicador de prueba ya esta completo).
+  perform pg_temp.yo(ti);
+  r := pg_temp.intenta($q$select api.fn_guardar_indicador('{"id":"ZZ01","estatus_aprobado":true}')$q$);
+  perform pg_temp.reg('G09b2 El Titular no aprueba un indicador que no se le envio a revision (55000)', r like '55000%'
+    and (select not estatus_aprobado from core.indicador where id='ZZ01'), r);
+  perform pg_temp.yo(ad);
+  r := pg_temp.intenta($q$select api.fn_enviar_indicador_revision('ZZ01')$q$);
+  perform pg_temp.reg('G09b3 El Administrador envia el indicador a revision del Titular', r = 'OK'
+    and (select enviado_revision_en is not null from core.indicador where id='ZZ01'), r);
   perform pg_temp.yo(ti);
   r := pg_temp.intenta($q$select api.fn_guardar_indicador('{"id":"ZZ01","estatus_aprobado":true}')$q$);
   perform pg_temp.reg('G09 El Titular aprueba el indicador', r = 'OK' and (select estatus_aprobado from core.indicador where id='ZZ01'), r);
