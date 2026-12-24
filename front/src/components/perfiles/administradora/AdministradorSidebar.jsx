@@ -91,7 +91,7 @@ export default function AdministradorSidebar({
         <BotonRiel Icono={FileText} rotulo="Instrumentos" activo={mesaActiva === 'instrumentos'} onClick={() => elegirMesa('instrumentos')} />
         <BotonRiel Icono={ChartColumn} rotulo="Indicadores" activo={mesaActiva === 'indicadores'} onClick={() => elegirMesa('indicadores')} />
         {onSeguimiento && <BotonRiel Icono={LayoutDashboard} rotulo="Seguimiento" activo={seguimientoAbierto} onClick={onSeguimiento} />}
-        {onDatos && <BotonRiel Icono={Table2} rotulo="Datos (simulación)" activo={datosAbierto} onClick={onDatos} />}
+        {onDatos && <BotonRiel Icono={Table2} rotulo="Datos" activo={datosAbierto} onClick={onDatos} />}
         {titular && <BotonRiel Icono={KeyRound} rotulo="Usuarios e invitaciones" onClick={onInvitaciones} />}
       </nav>
       <span className="cap-riel__sep" />

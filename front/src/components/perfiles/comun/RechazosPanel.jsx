@@ -16,6 +16,7 @@ import './Comun.css';
  * Pasado el plazo sale solo de su lista (vencida). Reabrir vencidos/descartados: ver reglasRechazos.js (quien incumplió nunca lo reabre;
  * capas, Administrador o Titular; instrumentos, solo el Titular). El Auditor solo mira. El Titular además mantiene el calendario de días inhábiles.
  */
+const ETIQUETA_TIPO = { capa: 'Capa', instrumento: 'Instrumento', medicion: 'Medición' };
 const ETIQUETA = { pendiente: 'Pendiente', retomada: 'Retomada', atendida: 'Reenviada', descartada: 'Quitada de la lista', vencida: 'Vencida' };
 
 export default function RechazosPanel({ sesion, onClose, onCambio }) {
@@ -83,7 +84,7 @@ export default function RechazosPanel({ sesion, onClose, onCambio }) {
                 const suyo = f.id_destinatario === sesion?.id;
                 return (
                   <tr key={f.id_dictamen}>
-                    <td><strong>{f.objeto_id}</strong><br /><small>{f.objeto_tipo === 'capa' ? 'Capa' : 'Instrumento'} · {f.titulo}</small>{rol !== 'capturista' && <><br /><small>Enviado por {f.destinatario ?? '—'}</small></>}</td>
+                    <td><strong>{f.objeto_tipo === 'medicion' ? f.titulo : f.objeto_id}</strong><br /><small>{ETIQUETA_TIPO[f.objeto_tipo] ?? f.objeto_tipo}{f.objeto_tipo === 'medicion' ? '' : ` · ${f.titulo}`}</small>{rol !== 'capturista' && <><br /><small>Enviado por {f.destinatario ?? '—'}</small></>}</td>
                     <td>{f.motivo}</td>
                     <td>{f.rechazado_por ?? '—'}<br /><small>{fechaCorta(f.rechazado_en)}</small></td>
                     <td>{abiertas(f) ? <>{f.dias_habiles_restantes} {f.dias_habiles_restantes === 1 ? 'día hábil' : 'días hábiles'}<br /><small>hasta {fechaDia(f.fecha_limite)}</small></> : <small>venció {fechaDia(f.fecha_limite)}</small>}</td>
@@ -97,7 +98,9 @@ export default function RechazosPanel({ sesion, onClose, onCambio }) {
                       )}
                       {puedeDecidir && suyo && f.estado === 'retomada' && (
                         <>
-                          <button className="btn-base btn-primary" style={{ width: 'auto', height: 26 }} disabled={ocupado} onClick={() => reenviar(f)}><Send size={13} /> Reenviar a revisión</button>{' '}
+                          {f.objeto_tipo === 'medicion'
+                            ? <small>Corrige y reenvía desde «Datos»{' '}</small>
+                            : <button className="btn-base btn-primary" style={{ width: 'auto', height: 26 }} disabled={ocupado} onClick={() => reenviar(f)}><Send size={13} /> Reenviar a revisión</button>}{' '}
                           <button className="btn-base btn-tertiary" style={{ width: 'auto', height: 26 }} disabled={ocupado} onClick={() => ejecutar(() => decidirRechazo(f.id_dictamen, 'descartar'))}><EyeOff size={13} /> Quitar</button>
                         </>
                       )}

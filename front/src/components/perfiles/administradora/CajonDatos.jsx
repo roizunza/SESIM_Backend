@@ -1,49 +1,67 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
-  X, FlaskConical, Circle, Pencil, Hourglass, CornerUpLeft, Check, BadgeCheck, Table2, ClipboardPen, ClipboardCheck, Loader2, Info, CalendarRange,
+  X, Circle, Pencil, Hourglass, CornerUpLeft, Check, BadgeCheck, Table2, ClipboardPen, ClipboardCheck, Loader2, Info, CalendarRange, RefreshCw, Lock,
 } from 'lucide-react';
-import { backend } from '../../../lib/sesim/supabase';
 import { tablas } from '../../../lib/sesim/api';
+import { useSesion } from '../../../lib/sesim/sesion';
 import {
-  tienda, ROTULO_ESTADO, TIPOS_PERIODO, CORTES, ID_ESTADO, periodoDe, indicadoresMedibles, unidadesDeCaptura, celda, resumenPeriodo, vencida,
-} from '../../../lib/sesim/capturaSimulada';
+  ROTULO_ESTADO, TIPOS_PERIODO, CORTES, ID_ESTADO, nombreCorte, periodoDe, indicadoresMedibles, unidadesDeCaptura, celda, resumenPeriodo, vencida, armarEstado,
+} from '../../../lib/sesim/datosMedicion';
+import { tiendaDatos, cargarDatos } from '../../../lib/sesim/datosMedicionApi';
 import CapturaDatos from './CapturaDatos';
 import RevisionDatos from './RevisionDatos';
 import './CajonDatos.css';
 
 /**
- * «Datos» (SIMULACIÓN, Bloque 2 de la maqueta v4): matriz «Por capturar», captura del Administrador y revisión del Titular.
- * Lo que se captura aquí NO se guarda en la base: vive en memoria y se pierde al recargar. Sirve para cerrar el diseño y el flujo
- * del front antes del backend (anexo único, funciones de medición para el Administrador, plazo de 10 días para mediciones).
- * Lee del servidor solo catálogos (indicadores, unidades territoriales, capas ligadas); nada se escribe.
+ * «Datos» (Bloque 3 · Paso 2, migración 265): matriz «Por capturar», captura del Administrador y revisión del Titular, contra el servidor.
+ * Lo capturado queda en la base (api.fn_*): sobrevive a recargar y lo ven las personas con permiso. El Capturista no entra aquí.
+ * Catálogos (indicadores, unidades territoriales): api.indicador y api.unidad_territorial. Mediciones, anexos y devoluciones: datosMedicionApi.js.
  */
 const ICONO_ESTADO = { borrador: Pencil, revision: Hourglass, devuelta: CornerUpLeft, validada: Check, publicada: BadgeCheck };
 
-export const nombreCorte = (tipo, c) => (tipo === 'anual' ? 'Año completo' : tipo === 'semestral' ? `${c}.º semestre` : tipo === 'trimestral' ? `${c}.º trimestre` : ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][c - 1]);
-
+/** Solo el Administrador y el Titular entran a «Datos»; cualquier otro perfil (el Capturista, por ejemplo) no ve ni mediciones ni captura. */
 export default function CajonDatos({ titular, onClose }) {
-  const estado = useSyncExternalStore(tienda.suscribir, tienda.leer);
-  const [cat, setCat] = useState({ cargando: true, error: '', indicadores: [], totalInd: 0, municipios: [], capaInd: [], titulosCapa: new Map() });
+  const sesion = useSesion();
+  if (!['administrador', 'administrador_titular'].includes(sesion?.perfil)) return <SinAcceso onClose={onClose} />;
+  return <CajonDatosInterno titular={titular} onClose={onClose} sesion={sesion} />;
+}
+
+function SinAcceso({ onClose }) {
+  return (
+    <div className="modal-drawer dc-drawer dc-flotante cd" role="dialog" aria-modal="false" aria-label="Datos de indicadores">
+      <div className="modal-drawer-header">
+        <div><h3 className="dc-titulo">Datos de indicadores</h3></div>
+        <button type="button" className="btn-close-drawer" onClick={onClose} aria-label="Cerrar"><X size={20} /></button>
+      </div>
+      <div className="modal-drawer-content dc-cuerpo">
+        <div className="aviso aviso-error" role="alert"><Lock size={14} aria-hidden="true" /> Su perfil no tiene acceso a las mediciones. La captura la hace el Administrador y la revisión, el Administrador Titular.</div>
+      </div>
+    </div>
+  );
+}
+
+function CajonDatosInterno({ titular, onClose, sesion }) {
+  const datos = useSyncExternalStore(tiendaDatos.suscribir, tiendaDatos.leer);
+  const [cat, setCat] = useState({ cargando: true, error: '', indicadores: [], totalInd: 0, municipios: [] });
   const [vista, setVista] = useState('matriz'); // 'matriz' | 'trabajo'
   const [per, setPer] = useState({ tipo: 'anual', anio: String(new Date().getFullYear()), corte: 1 });
   const [indSel, setIndSel] = useState('');
   const [unidadSel, setUnidadSel] = useState('');
   const periodo = useMemo(() => periodoDe(per), [per]);
+  const estado = useMemo(() => armarEstado(datos.lecturas, periodo, sesion?.id ?? null), [datos.lecturas, periodo, sesion?.id]);
+  // Cada vez que se abre el cajón se vuelve a leer: lo que hicieron otras personas ya está en el servidor.
+  useEffect(() => { cargarDatos(); }, []);
 
   useEffect(() => {
     let vivo = true;
-    Promise.all([
-      tablas(['indicador', 'unidad_territorial', 'capa_indicador']),
-      backend.leer('capa', { query: 'select=id,titulo' }).catch(() => []),
-    ]).then(([t, capas]) => {
+    tablas(['indicador', 'unidad_territorial']).then((t) => {
       if (!vivo) return;
       setCat({
         cargando: false, error: '',
         indicadores: indicadoresMedibles(t.indicador),
         totalInd: (t.indicador ?? []).length,
-        municipios: (t.unidad_territorial ?? []).filter((u) => u.nivel === 'municipio'),
-        capaInd: t.capa_indicador ?? [],
-        titulosCapa: new Map((capas ?? []).map((c) => [c.id, c.titulo])),
+        // api.unidad_territorial trae el nombre en `nom_mun` (no en `nombre`): se normaliza aquí para la matriz y la captura.
+        municipios: (t.unidad_territorial ?? []).filter((u) => u.nivel === 'municipio').map((u) => ({ ...u, nombre: u.nombre ?? u.nom_mun })),
       });
     }).catch((e) => { if (vivo) setCat((c) => ({ ...c, cargando: false, error: e.message || 'No se pudo leer el catálogo.' })); });
     return () => { vivo = false; };
@@ -63,7 +81,7 @@ export default function CajonDatos({ titular, onClose }) {
   const setCorteSeguro = (tipo) => setPer((p) => ({ ...p, tipo, corte: Math.min(p.corte, CORTES[tipo]) }));
 
   return (
-    <div className="modal-drawer dc-drawer dc-flotante cd" role="dialog" aria-modal="false" aria-label="Datos de indicadores (simulación)">
+    <div className="modal-drawer dc-drawer dc-flotante cd" role="dialog" aria-modal="false" aria-label="Datos de indicadores">
       <div className="modal-drawer-header">
         <div>
           <p className="dc-rotulo">{titular ? 'Administrador Titular · revisa' : 'Administrador · captura'}</p>
@@ -73,11 +91,6 @@ export default function CajonDatos({ titular, onClose }) {
       </div>
 
       <div className="modal-drawer-content dc-cuerpo">
-        <div className="cd-sim" role="note">
-          <FlaskConical size={16} aria-hidden="true" />
-          <span><strong>Simulación.</strong> Lo que captures aquí no se guarda en la base y se pierde al recargar. Sirve para cerrar el diseño antes del backend.</span>
-        </div>
-
         <details className="cd-frontera" open={vista === 'matriz'}>
           <summary><Info size={15} aria-hidden="true" /> Qué se hace aquí y qué se hace en «Indicadores»</summary>
           <p><strong>Indicadores</strong> (botón del riel): se arma y se completa la ficha y el catálogo, hasta que el Titular la aprueba.</p>
@@ -113,18 +126,27 @@ export default function CajonDatos({ titular, onClose }) {
             {titular ? <ClipboardCheck size={15} aria-hidden="true" /> : <ClipboardPen size={15} aria-hidden="true" />} {titular ? 'Revisar' : 'Capturar'}
           </button>
         </div>
+        <p className="cd-nota cd-actualizar">
+          <button type="button" className="btn-base btn-tertiary" onClick={() => cargarDatos()} disabled={datos.cargando} aria-label="Volver a leer las mediciones del servidor">
+            <RefreshCw size={14} className={datos.cargando ? 'spin' : undefined} aria-hidden="true" /> Actualizar
+          </button>
+          {datos.cargado && !datos.cargando && <span> Mediciones leídas del servidor: {estado.medicionesTotal}.</span>}
+        </p>
 
         {cat.cargando && <p className="fi-vacio"><Loader2 size={14} className="spin" aria-hidden="true" /> Leyendo el catálogo…</p>}
         {cat.error && <div className="aviso aviso-error" role="alert">No se pudo leer el catálogo: {cat.error}</div>}
+        {datos.cargando && !datos.cargado && <p className="fi-vacio"><Loader2 size={14} className="spin" aria-hidden="true" /> Leyendo las mediciones…</p>}
+        {datos.error && <div className="aviso aviso-error" role="alert">No se pudieron leer las mediciones: {datos.error} <button type="button" className="btn-base btn-tertiary" onClick={() => cargarDatos()}>Reintentar</button></div>}
 
-        {!cat.cargando && !cat.error && periodo && vista === 'matriz' && (
+        {!cat.cargando && !cat.error && datos.cargado && periodo && vista === 'matriz' && (
           <Matriz cat={cat} columnas={columnas} estado={estado} periodo={periodo} resumen={resumen} onAbrir={abrir} />
         )}
-        {!cat.cargando && !cat.error && periodo && vista === 'trabajo' && !titular && (
+        {!cat.cargando && !cat.error && datos.cargado && periodo && vista === 'trabajo' && !titular && (
           <CapturaDatos cat={cat} estado={estado} periodo={periodo} indSel={indSel} onElegir={setIndSel} unidadSel={unidadSel} />
         )}
-        {!cat.cargando && !cat.error && periodo && vista === 'trabajo' && titular && (
-          <RevisionDatos cat={cat} estado={estado} periodo={periodo} indSel={indSel} onElegir={setIndSel} />
+        {!cat.cargando && !cat.error && datos.cargado && periodo && vista === 'trabajo' && titular && (
+          <RevisionDatos cat={cat} estado={estado} periodo={periodo} indSel={indSel} onElegir={setIndSel} sesion={sesion}
+            onIrPeriodo={(e) => setPer({ tipo: e.tipo, anio: String(e.anio), corte: e.corte })} />
         )}
         {indicador === null && indSel && <p className="fi-vacio">El indicador elegido ya no está entre los medibles.</p>}
       </div>
@@ -145,6 +167,7 @@ function Matriz({ cat, columnas, estado, periodo, resumen, onAbrir }) {
         {Object.entries(ROTULO_ESTADO).map(([k, t]) => { const I = ICONO_ESTADO[k]; return <li key={k}><I size={13} aria-hidden="true" /> {t}{resumen[k] ? ` (${resumen[k]})` : ''}</li>; })}
       </ul>
       {total > 0 && <p className="cd-nota">{total} casilla{total === 1 ? '' : 's'} con algo capturado en este periodo.</p>}
+      {total === 0 && <p className="cd-nota">Todavía no hay nada capturado en este periodo{estado.periodoExiste ? '' : ' (el periodo se crea en el servidor al guardar la primera medición)'}.</p>}
       <div className="cd-matriz-caja">
         <table className="cd-matriz">
           <caption className="cd-solo-lector">Matriz de indicadores por unidad territorial, periodo {periodo.etiqueta}</caption>

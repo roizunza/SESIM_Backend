@@ -1,7 +1,5 @@
-/* «Datos» (simulación, Bloque 2 de la maqueta v4). Solo variables de la paleta y de los perfiles: nada de colores escritos a mano.
+/* «Datos» (conectado al backend real, Bloque 3 · Paso 2). Solo variables de la paleta y de los perfiles: nada de colores escritos a mano.
    Los estados de una medición NO usan los colores del semáforo: se distinguen por ícono, texto y contorno. */
-.cd-sim { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 2px dashed var(--pal-guinda); background: var(--pal-superficie); color: var(--pal-titulo); font-size: var(--t-nota); line-height: 1.45; }
-.cd-sim svg { flex: none; margin-top: 2px; }
 .cd-nota { margin: 4px 0; font-size: var(--t-nota); color: var(--pal-texto-2); line-height: 1.45; }
 .cd-nota svg { vertical-align: -2px; }
 .cd-solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -101,6 +99,16 @@
 .cd-devuelta p { margin: 0 0 6px; }
 .cd-devuelta .btn-base { width: auto; }
 .cd-cita { font-style: italic; }
+.cd-dev-lista { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; padding: 0; list-style: none; }
+.cd-dev-lista small { color: var(--pal-texto-2); }
+.cd-dev-lista .cd-rev-acc { margin-top: 6px; align-items: center; }
+.cd-otros { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--pal-linea); border-left: 4px solid var(--per-principal); border-radius: 12px; background: var(--pal-superficie); font-size: var(--t-nota); }
+.cd-otros p { margin: 0 0 4px; }
+.cd-otros__lista { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cd-otros__lista li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cd-otros .btn-base, .cd-abrir { width: auto; min-height: 34px; }
+.cd-actualizar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cd-actualizar .btn-base { width: auto; min-height: 34px; }
 .cd-grupo { margin: 8px 0; border: 1px solid var(--pal-linea); border-radius: 12px; background: var(--pal-superficie); }
 .cd-grupo > summary { cursor: pointer; padding: 8px 12px; font-size: var(--t-nota); font-weight: 700; color: var(--pal-titulo); }
 .cd-grupo > summary small { font-weight: 400; color: var(--pal-texto-2); }
@@ -108,13 +116,13 @@
 
 /* En celular la ventana ocupa todo el contenedor, igual que la ficha del indicador */
 @media (max-width: 820px) {
-  .cap-contenedor .modal-drawer.dc-flotante[aria-label="Datos de indicadores (simulación)"] { z-index: 1400; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: auto; border-radius: 0; }
+  .cap-contenedor .modal-drawer.dc-flotante[aria-label="Datos de indicadores"] { z-index: 1400; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: auto; border-radius: 0; }
 }
 
 /* En escritorio la ventana es más ancha que las demás: la matriz necesita sus 14 columnas */
 @media (min-width: 821px) {
   /* z-index por encima de los avisos flotantes del layout (1200) para que nunca tapen el botón de cerrar */
-  .modal-drawer.dc-flotante[aria-label="Datos de indicadores (simulación)"] { width: clamp(420px, 46vw, 780px); z-index: 1250; }
+  .modal-drawer.dc-flotante[aria-label="Datos de indicadores"] { width: clamp(420px, 46vw, 780px); z-index: 1250; }
 }
 
 /* En celular la barra de acciones ocupa una sola fila para no comerse la pantalla */

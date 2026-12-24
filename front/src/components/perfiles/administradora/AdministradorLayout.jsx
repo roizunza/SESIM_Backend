@@ -65,7 +65,7 @@ const AdministradorLayout = () => {
   const [ficha, setFicha] = useState(undefined); // undefined = cerrada · null = alta · objeto = indicador abierto
   const [instrumento, setInstrumento] = useState(undefined); // undefined = cerrada · null = alta · objeto = instrumento abierto
   const [versionInd, setVersionInd] = useState(0); // sube cuando una ficha (indicador o instrumento) guardó algo: las listas se releen
-  const [datos, setDatos] = useState(false); // «Datos» (simulación del Bloque 2): matriz, captura y revisión
+  const [datos, setDatos] = useState(false); // «Datos» (backend real, Bloque 3): matriz, captura y revisión
   const [rechazos, setRechazos] = useState(false);
   const [nRechazos, setNRechazos] = useState(0);
   const [invitaciones, setInvitaciones] = useState(false);
