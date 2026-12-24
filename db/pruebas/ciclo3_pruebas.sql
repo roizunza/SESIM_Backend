@@ -2,6 +2,8 @@
 -- Cada caso intenta algo desde la identidad de un perfil y verifica que la base responda como
 -- debe: aceptar lo valido y RECHAZAR lo que viola una regla. Todo corre dentro de una
 -- transaccion que termina en ROLLBACK: no deja huella en la base.
+-- ADAPTADA el 23-dic-2026 (Bloque 3, migracion 265): C11 ahora prueba que el mismo archivo no se repite EN LA MISMA medicion (UNIQUE(id_medicion, hash_archivo));
+-- antes la regla era «hash unico» en toda la tabla. Usar el mismo archivo en varias mediciones es valido (se prueba en bloque3_265_pruebas.sql).
 --
 -- Uso:  psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f db/pruebas/ciclo3_pruebas.sql
 \set ON_ERROR_STOP on
@@ -117,9 +119,9 @@ begin
   r := pg_temp.intenta($q$insert into core.evidencia_medicion (id_medicion,id_usuario,url_archivo,tipo_documento,hash_archivo)
         select id, usuario_captura, 'x.pdf','Oficio','no-es-sha256' from core.medicion_indicador limit 1$q$);
   perform pg_temp.reg('C10 Evidencia: la huella debe ser SHA-256 de 64 hex', r like '23514%', r);
-  r := pg_temp.intenta($q$insert into core.evidencia_medicion (id_medicion,id_usuario,url_archivo,tipo_documento,hash_archivo)
-        select id, usuario_captura, 'copia.pdf','Oficio',repeat('a',64) from core.medicion_indicador limit 1$q$);
-  perform pg_temp.reg('C11 Evidencia: no se acepta el mismo archivo dos veces (hash unico)', r like '23505%', r);
+  r := pg_temp.intenta(format($q$insert into core.evidencia_medicion (id_medicion,id_usuario,url_archivo,tipo_documento,hash_archivo)
+        select id, usuario_captura, 'copia.pdf','Oficio',repeat('a',64) from core.medicion_indicador where id = %L$q$, m3));
+  perform pg_temp.reg('C11 Evidencia: no se acepta el mismo archivo dos veces EN LA MISMA medicion (UNIQUE(id_medicion, hash_archivo), 265)', r like '23505%', r);
 
   r := pg_temp.intenta(format($q$insert into core.dictamen (objeto_tipo,objeto_id,decision,id_usuario) values ('medicion',%L,'rechazar',%L)$q$, m2, ad));
   perform pg_temp.reg('C12 Rechazar sin comentario no se puede', r like '23514%' and r like '%rechazo_con_comentario%', r);

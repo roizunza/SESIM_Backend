@@ -1,11 +1,13 @@
 -- Bloque 2 · Paso 3A (23-dic-2026) -- Pruebas de la migracion 264: api.fn_reporte_devoluciones (R4 «Devoluciones y plazos» del Auditor). Contra la base REAL del ambiente.
 --   A  estructura, solo lectura por construccion y permisos (sin cambios al DER)
 --   B  quien puede llamarla: SOLO el Auditor; el resto recibe 42501 (el rol se revisa ANTES que los parametros)
---   C  contenido: capas e instrumentos (los 5 estados del seguimiento, «vencida» al vuelo, sin seguimiento), indicadores (nota sin plazo), exclusiones
+--   C  contenido: capas e instrumentos (los 5 estados del seguimiento, «vencida» al vuelo, sin seguimiento), indicadores (nota sin plazo), mediciones (desde la 265), exclusiones
 --   F  filtros: tipo, fechas incluyentes en hora de Ciudad de Mexico, parametros invalidos
 --   L  solo lectura de verdad: no cambia core.rechazo_seguimiento ni core.bitacora_cambio, y corre en una transaccion de SOLO LECTURA
 -- Independiente del contenido de la base: crea sus propios objetos (B4-*) y sus propias cuentas, y solo cuenta lo suyo.
 -- Todo corre dentro de una transaccion que termina en ROLLBACK.
+-- ADAPTADA el 23-dic-2026 (Bloque 3, migracion 265): el reporte ahora incluye las devoluciones de MEDICIONES (C01, C02, C03, F10, F11, F12, F15; B09 usa un tipo invalido distinto).
+-- Las cifras que cambian son las de esos casos; el resto de la suite no se toco. Correr DESPUES de aplicar la 265.
 --
 -- Uso:  psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f db/pruebas/bloque2_264_pruebas.sql      (o ./scripts/pruebas-bloque2-r4.sh)
 \set ON_ERROR_STOP on
@@ -182,19 +184,21 @@ begin
   perform pg_temp.reg('B08 «authenticated» sin identidad (token sin sub) recibe 42501', pg_temp.intenta('select * from api.fn_reporte_devoluciones()') like '42501%', '');
   perform pg_temp.yo(ca);
   perform pg_temp.reg('B09 el rol se revisa ANTES que los parametros: el Capturista con un tipo invalido recibe 42501, no 22023',
-    pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'medicion')$q$) like '42501%', '');
+    pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'x')$q$) like '42501%', '');
 
   ---------------------------------------------------------------- C: CONTENIDO (como Auditor)
   perform pg_temp.yo(au);
-  perform pg_temp.reg('C01 sin filtros salen las 11 devoluciones de prueba',
-    pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%''') = 11, 'cuenta=' || pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'''));
-  perform pg_temp.reg('C02 por tipo: 7 capas, 3 instrumentos, 1 indicador',
+  perform pg_temp.reg('C01 sin filtros salen las 12 devoluciones de prueba (11 + la de medicion, que desde la 265 si se incluye)',
+    pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%''') = 12, 'cuenta=' || pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'''));
+  perform pg_temp.reg('C02 por tipo: 7 capas, 3 instrumentos, 1 indicador, 1 medicion (265)',
     pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'' and tipo = ''capa''') = 7
     and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'' and tipo = ''instrumento''') = 3
-    and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'' and tipo = ''indicador''') = 1, '');
-  perform pg_temp.reg('C03 las MEDICIONES, los instrumentos normativos y los dictamenes que no son «rechazar» NO salen',
-    pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id in (''B4-MED'',''B4-NORM'',''B4-CAPA-VAL'',''B4-CAPA-PUB'')') = 0
-    and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where tipo not in (''capa'',''instrumento'',''indicador'')') = 0, '');
+    and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'' and tipo = ''indicador''') = 1
+    and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id like ''B4-%'' and tipo = ''medicion''') = 1, '');
+  perform pg_temp.reg('C03 los instrumentos normativos y los dictamenes que no son «rechazar» NO salen; la MEDICION si (desde la 265) y sin seguimiento sale «sin_seguimiento»',
+    pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id in (''B4-NORM'',''B4-CAPA-VAL'',''B4-CAPA-PUB'')') = 0
+    and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where objeto_id = ''B4-MED'' and tipo = ''medicion'' and estado = ''sin_seguimiento''') = 1
+    and pg_temp.cuenta('select 1 from api.fn_reporte_devoluciones() where tipo not in (''capa'',''instrumento'',''indicador'',''medicion'')') = 0, '');
 
   -- C10..: capa con plazo corriendo
   perform pg_temp.reg('C10 capa pendiente: estado pendiente, 3 dias habiles restantes, fecha limite = 3 dias habiles despues de hoy',
@@ -258,15 +262,17 @@ begin
 
   ---------------------------------------------------------------- F: FILTROS
   perform pg_temp.yo(au);
-  perform pg_temp.reg('F10 tipo = capa: solo capas (7); instrumento: 3; indicador: 1',
+  perform pg_temp.reg('F10 tipo = capa: solo capas (7); instrumento: 3; indicador: 1; medicion: 1 (265)',
     pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, 'capa') where objeto_id like 'B4-%'$q$) = 7
     and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, 'instrumento') where objeto_id like 'B4-%'$q$) = 3
     and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, 'indicador') where objeto_id like 'B4-%'$q$) = 1
+    and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, 'medicion') where objeto_id like 'B4-%'$q$) = 1
     and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, 'capa') where tipo <> 'capa'$q$) = 0, '');
   perform pg_temp.reg('F11 un tipo en blanco equivale a «todos»', 
-    pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, '  ') where objeto_id like 'B4-%'$q$) = 11, '');
-  perform pg_temp.reg('F12 un tipo invalido (medicion, CAPA, otro) se rechaza con 22023, no se ignora',
-    pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'medicion')$q$) like '22023%'
+    pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, null, '  ') where objeto_id like 'B4-%'$q$) = 12, '');
+  perform pg_temp.reg('F12 un tipo invalido (instrumento_normativo, CAPA, otro) se rechaza con 22023, no se ignora; «medicion» ya es valido desde la 265',
+    pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'instrumento_normativo')$q$) like '22023%'
+    and pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'medicion')$q$) = 'OK'
     and pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'CAPA')$q$) like '22023%'
     and pg_temp.intenta($q$select * from api.fn_reporte_devoluciones(null, null, 'x')$q$) like '22023%', '');
   perform pg_temp.reg('F13 las fechas son INCLUYENTES y van en hora de Ciudad de Mexico: el 20-feb solo sale la de las 23:30; el 21-feb solo la de las 00:30',
@@ -277,8 +283,8 @@ begin
     pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones('2026-02-01', '2026-02-28') where objeto_id like 'B4-%'$q$) = 2
     and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones('2026-03-06', null) where objeto_id like 'B4-CAPA-F%' or objeto_id = 'B4-INST-F3'$q$) = 0
     and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones(null, '2026-03-05') where objeto_id like 'B4-CAPA-F%' or objeto_id = 'B4-INST-F3'$q$) = 3, '');
-  perform pg_temp.reg('F15 solo desde una fecha pasada reciente: salen las 8 devoluciones «de hoy hacia atras»; con un rango anterior a todo no sale ninguna de prueba',
-    pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones('2026-03-06', null) where objeto_id like 'B4-%'$q$) = 8
+  perform pg_temp.reg('F15 solo desde una fecha pasada reciente: salen las 9 devoluciones «de hoy hacia atras» (8 + la de medicion, 265); con un rango anterior a todo no sale ninguna de prueba',
+    pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones('2026-03-06', null) where objeto_id like 'B4-%'$q$) = 9
     and pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones('2000-01-01', '2000-12-31') where objeto_id like 'B4-%'$q$) = 0, '');
   perform pg_temp.reg('F16 combinar tipo y fechas: capas del 1 al 28 de febrero = 2; instrumentos en ese rango = 0',
     pg_temp.cuenta($q$select 1 from api.fn_reporte_devoluciones('2026-02-01', '2026-02-28', 'capa') where objeto_id like 'B4-%'$q$) = 2

@@ -4,6 +4,8 @@
 -- Cada caso sale como PASA o FALLA, con el mismo formato que los ciclos anteriores. Si algo falla, termina con error.
 --
 -- Uso (VM, Rocío, desde ~/SESIM_Backend):  psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f db/pruebas/c12_255_257_pruebas.sql
+-- ADAPTADA el 23-dic-2026 (Bloque 3, migracion 265): la cuenta que captura mediciones (c_cap) pasa de Capturista a Administrador, porque desde la 265 las mediciones
+-- las captura solo el Administrador. Es el unico cambio (perfil de c_cap y los textos de B12).
 \set ON_ERROR_STOP on
 \pset format aligned
 \pset border 2
@@ -50,7 +52,7 @@ insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-0000000000ad', 'adm.c12@prueba.mx'),
  ('00000000-0000-0000-0000-0000000000a7', 'tit.c12@prueba.mx');
 insert into core.perfil (id_usuario, nombre, rol, creado_en) values
- ('00000000-0000-0000-0000-00000000c0a1', 'Capturista C12',    'capturista', '2030-01-01 10:00+00'),
+ ('00000000-0000-0000-0000-00000000c0a1', 'Administrador C12 (captura)', 'administrador', '2030-01-01 10:00+00'),
  ('00000000-0000-0000-0000-0000000000ad', 'Administrador C12', 'administrador', '2030-01-01 12:00+00'),
  ('00000000-0000-0000-0000-0000000000a7', 'Titular C12',       'administrador_titular', '2030-01-01 13:00+00');
 
@@ -181,10 +183,10 @@ begin
   perform pg_temp.reg('B11 api.geojson_unidades(''municipios'') no incluye la 04',
     not (coalesce(api.geojson_unidades('municipios')::text, '') like '%"04"%'), '');
 
-  -- Medición en la 04 (indicador aprobado, capturista)
+  -- Medición en la 04 (indicador aprobado; la captura el Administrador desde la 265)
   perform pg_temp.actua(c_cap);
   v_json := api.fn_guardar_medicion(jsonb_build_object('id_indicador', v_apr, 'id_unidad', '04', 'tipo_periodo', 'anual', 'anio', 2031, 'valor', 12.5));
-  perform pg_temp.reg('B12 El capturista guarda una medición en la unidad 04 de un indicador aprobado (borrador)',
+  perform pg_temp.reg('B12 El Administrador guarda una medición en la unidad 04 de un indicador aprobado (borrador)',
     v_json ->> 'id_unidad' = '04' and v_json ->> 'estado' = 'borrador' and (v_json ->> 'valor')::numeric = 12.5, '');
   perform pg_temp.actua(c_cap);
   perform pg_temp.reg('B13 La misma medición repetida en la 04 se rechaza como duplicada (23505)',

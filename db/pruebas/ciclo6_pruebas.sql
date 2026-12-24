@@ -2,6 +2,10 @@
 -- Cada caso actua con la identidad de un perfil; todo corre dentro de una transaccion que termina en ROLLBACK.
 -- Los archivos se representan con filas de storage.objects (en Supabase real, el archivo subido a Storage).
 --
+-- ADAPTADA el 23-dic-2026 (Bloque 3, migracion 265): desde la 265 las mediciones y su evidencia las maneja el ADMINISTRADOR, no el Capturista. Los dos autores de la
+-- suite (ca, cb) pasan de Capturista a Administrador; los casos que probaban «un Capturista ajeno» ahora prueban «otro Administrador» y una cuenta Capturista nueva (cx)
+-- prueba que ya no tiene alcance en mediciones (F08b, S08, L02, L07, H05). Todo lo demas (ER-5, bucket, reemplazo, hallazgos, R12) no cambia.
+--
 -- Uso:  psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f db/pruebas/ciclo6_pruebas.sql
 \set ON_ERROR_STOP on
 \pset format aligned
@@ -55,10 +59,12 @@ insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-0000000000ae', 'adm2@prueba.mx'),
  ('00000000-0000-0000-0000-0000000000a7', 'tit@prueba.mx'),
  ('00000000-0000-0000-0000-0000000000a8', 'tit2@prueba.mx'),
- ('00000000-0000-0000-0000-0000000000a0', 'aud@prueba.mx');
+ ('00000000-0000-0000-0000-0000000000a0', 'aud@prueba.mx'),
+ ('00000000-0000-0000-0000-00000000c0c3', 'cap.c@prueba.mx');
 insert into core.perfil (id_usuario, nombre, rol, creado_en) values
- ('00000000-0000-0000-0000-00000000c0a1', 'Capturista A', 'capturista', '2030-01-01 10:00+00'),
- ('00000000-0000-0000-0000-00000000c0b2', 'Capturista B', 'capturista', '2030-01-01 11:00+00'),
+ ('00000000-0000-0000-0000-00000000c0a1', 'Administrador A', 'administrador', '2030-01-01 10:00+00'),
+ ('00000000-0000-0000-0000-00000000c0b2', 'Administrador B', 'administrador', '2030-01-01 11:00+00'),
+ ('00000000-0000-0000-0000-00000000c0c3', 'Capturista C (sin alcance en mediciones)', 'capturista', '2030-01-01 11:30+00'),
  ('00000000-0000-0000-0000-0000000000ad', 'Administrador',  'administrador', '2030-01-01 12:00+00'),
  ('00000000-0000-0000-0000-0000000000ae', 'Administrador 2','administrador', '2030-01-01 12:30+00'),
  ('00000000-0000-0000-0000-0000000000a7', 'Titular',        'administrador_titular', '2030-01-01 13:00+00'),
@@ -69,7 +75,7 @@ do $$
 declare
   ca uuid := '00000000-0000-0000-0000-00000000c0a1'; cb uuid := '00000000-0000-0000-0000-00000000c0b2';
   ad uuid := '00000000-0000-0000-0000-0000000000ad'; ti uuid := '00000000-0000-0000-0000-0000000000a7';
-  au uuid := '00000000-0000-0000-0000-0000000000a0';
+  au uuid := '00000000-0000-0000-0000-0000000000a0'; cx uuid := '00000000-0000-0000-0000-00000000c0c3';
   ind text[]; unis text[]; m1 uuid; m2 uuid; m3 uuid; m4 uuid; per int; uni text;
   h1 text := repeat('a1', 32); h2 text := repeat('b2', 32); h3 text := repeat('c3', 32); h4 text := repeat('d4', 32); h5 text := repeat('e5', 32);
   r text; j jsonb; e1 uuid; e2 uuid; n bigint;
@@ -102,7 +108,7 @@ begin
   perform pg_temp.reg('S01 El autor sube el archivo a su medicion en borrador (nombre <medicion>/<sha256>.pdf)', r = 'OK', r);
   perform pg_temp.yo(cb);
   r := pg_temp.intenta(format($q$insert into storage.objects (bucket_id, name, metadata) values ('evidencias', %L, '{"size": 1000}')$q$, m1 || '/' || h2 || '.pdf'));
-  perform pg_temp.reg('S02 Otro Capturista no sube a la medicion ajena (42501)', r like '42501%', r);
+  perform pg_temp.reg('S02 Otro Administrador no sube a la medicion ajena (42501)', r like '42501%', r);
   perform pg_temp.yo(ca);
   r := pg_temp.intenta(format($q$insert into storage.objects (bucket_id, name, metadata) values ('evidencias', %L, '{"size": 1000}')$q$, m1 || '/oficio final.pdf'));
   perform pg_temp.reg('S03 Un nombre que no sea <medicion>/<sha256>.<ext> se rechaza (42501)', r like '42501%', r);
@@ -114,10 +120,13 @@ begin
   perform pg_temp.reg('S05 No se sube a una medicion que ya esta en revision (42501)', r like '42501%', r);
   perform pg_temp.yo(ad);
   r := pg_temp.intenta(format($q$insert into storage.objects (bucket_id, name, metadata) values ('evidencias', %L, '{"size": 1000}')$q$, m1 || '/' || h2 || '.pdf'));
-  perform pg_temp.reg('S06 El Administrador no sube a una medicion que no capturo (42501)', r like '42501%', r);
+  perform pg_temp.reg('S06 Un tercer Administrador (que no la capturo) no sube a esa medicion (42501)', r like '42501%', r);
   perform pg_temp.anonimo();
   r := pg_temp.intenta(format($q$insert into storage.objects (bucket_id, name, metadata) values ('evidencias', %L, '{"size": 1000}')$q$, m1 || '/' || h2 || '.pdf'));
   perform pg_temp.reg('S07 El ciudadano (anon) no sube nada (42501)', r like '42501%', r);
+  perform pg_temp.yo(cx);
+  r := pg_temp.intenta(format($q$insert into storage.objects (bucket_id, name, metadata) values ('evidencias', %L, '{"size": 1000}')$q$, m1 || '/' || h2 || '.pdf'));
+  perform pg_temp.reg('S08 (265) El Capturista ya no sube evidencias de mediciones (42501)', r like '42501%', r);
 
   ---------------------------------------------------------------- REGISTRO DE LA EVIDENCIA
   perform pg_temp.yo(ca);
@@ -140,10 +149,13 @@ begin
   perform pg_temp.reg('F06 El tamano declarado debe coincidir con el del archivo subido (22023)', r like '22023%', r);
   perform pg_temp.yo(cb);
   r := pg_temp.intenta(format($q$select api.fn_registrar_evidencia(%L,'Oficio',%L,'application/pdf',1000)$q$, m1, h1));
-  perform pg_temp.reg('F07 Otro Capturista no registra evidencia de una medicion ajena (42501)', r like '42501%', r);
+  perform pg_temp.reg('F07 Otro Administrador no registra evidencia de una medicion ajena (42501)', r like '42501%', r);
   perform pg_temp.yo(ad);
   r := pg_temp.intenta(format($q$select api.fn_registrar_evidencia(%L,'Oficio',%L,'application/pdf',1000)$q$, m1, h1));
-  perform pg_temp.reg('F08 Ni el Administrador la registra por el autor (42501)', r like '42501%', r);
+  perform pg_temp.reg('F08 Ni un tercer Administrador la registra por el autor (42501)', r like '42501%', r);
+  perform pg_temp.yo(cx);
+  r := pg_temp.intenta(format($q$select api.fn_registrar_evidencia(%L,'Oficio',%L,'application/pdf',1000)$q$, m1, h1));
+  perform pg_temp.reg('F08b (265) El Capturista ya no registra evidencias de mediciones (42501)', r like '42501%', r);
   perform pg_temp.yo(au);
   r := pg_temp.intenta(format($q$select api.fn_registrar_evidencia(%L,'Oficio',%L,'application/pdf',1000)$q$, m1, h1));
   perform pg_temp.reg('F09 El Auditor no registra (42501)', r like '42501%', r);
@@ -192,8 +204,8 @@ begin
   ---------------------------------------------------------------- LECTURA
   perform pg_temp.yo(ca);
   perform pg_temp.reg('L01 El autor ve sus dos evidencias (la vigente y la reemplazada) en la API', pg_temp.cuenta(format($q$select 1 from api.evidencia_medicion where id_medicion = %L$q$, m1)) = 2, '');
-  perform pg_temp.yo(cb);
-  perform pg_temp.reg('L02 Otro Capturista no ve evidencias ajenas', pg_temp.cuenta(format($q$select 1 from api.evidencia_medicion where id_medicion = %L$q$, m1)) = 0, '');
+  perform pg_temp.yo(cx);
+  perform pg_temp.reg('L02 El Capturista (sin alcance en mediciones desde la 265) no ve evidencias ajenas', pg_temp.cuenta(format($q$select 1 from api.evidencia_medicion where id_medicion = %L$q$, m1)) = 0, '');
   perform pg_temp.yo(au);
   perform pg_temp.reg('L03 El Auditor ve la evidencia de una medicion rechazada (ya salio del borrador)', pg_temp.cuenta(format($q$select 1 from api.evidencia_medicion where id_medicion = %L$q$, m1)) = 2, '');
   perform pg_temp.yo(ad);
@@ -202,8 +214,8 @@ begin
   perform pg_temp.reg('L05 El ciudadano no ve evidencias', pg_temp.intenta($q$select 1 from api.evidencia_medicion$q$) like '42501%' or pg_temp.cuenta($q$select 1 from api.evidencia_medicion$q$) = 0, '');
   perform pg_temp.yo(ca);
   perform pg_temp.reg('L06 El autor lee su archivo del bucket', pg_temp.cuenta(format($q$select 1 from storage.objects where bucket_id='evidencias' and name = %L$q$, m1 || '/' || h3 || '.png')) = 1, '');
-  perform pg_temp.yo(cb);
-  perform pg_temp.reg('L07 Otro Capturista no lee archivos ajenos del bucket', pg_temp.cuenta(format($q$select 1 from storage.objects where bucket_id='evidencias' and name = %L$q$, m1 || '/' || h3 || '.png')) = 0, '');
+  perform pg_temp.yo(cx);
+  perform pg_temp.reg('L07 El Capturista no lee archivos ajenos del bucket', pg_temp.cuenta(format($q$select 1 from storage.objects where bucket_id='evidencias' and name = %L$q$, m1 || '/' || h3 || '.png')) = 0, '');
   perform pg_temp.yo(au);
   perform pg_temp.reg('L08 El Auditor lee el archivo de la medicion que ya salio del borrador', pg_temp.cuenta(format($q$select 1 from storage.objects where bucket_id='evidencias' and name = %L$q$, m1 || '/' || h3 || '.png')) = 1, '');
   perform pg_temp.anonimo();
@@ -229,7 +241,7 @@ begin
   perform pg_temp.sin_identidad();
   perform pg_temp.reg('H04 El Administrador puede verificar pero no levanta hallazgos (solo el Auditor)', not (j ->> 'coincide')::boolean and j ->> 'id_hallazgo' is null
     and (select count(*) from core.hallazgo_auditoria where id_medicion = m1) = 1, '');
-  perform pg_temp.yo(ca);
+  perform pg_temp.yo(cx);
   r := pg_temp.intenta(format($q$select api.fn_verificar_evidencia(%L,%L)$q$, e2, h3));
   perform pg_temp.reg('H05 El Capturista no verifica (42501)', r like '42501%', r);
   perform pg_temp.yo(au);

@@ -1,5 +1,8 @@
 -- Ciclo 8 -- Pruebas del flujo de MEDICIONES (captura, envio, dictamen y devolucion) contra la base REAL.
--- Regla vigente: una medicion rechazada pasa a `rechazado` (no vuelve a borrador) para que el Capturista vea la alerta y el comentario.
+-- Regla vigente: una medicion rechazada pasa a `rechazado` (no vuelve a borrador) para que quien la capturo vea la alerta y el comentario.
+-- ADAPTADA el 23-dic-2026 (Bloque 3, migracion 265): ahora las mediciones las CAPTURA y ENVIA el ADMINISTRADOR (ca, cb), las DICTAMINA solo el TITULAR (ad, ae, ti) y el
+-- Capturista (cx) ya no tiene alcance en mediciones. Cambios respecto de la version anterior: los perfiles de ca/cb/ad/ae, los textos de los casos con rol y
+-- G13b, E03b, D01b, X06 y X03 (que antes comprobaba que NO habia seguimiento de plazo; ahora comprueba que SI se abre, para quien capturo). El resto no cambia.
 -- Cada caso actua con la identidad de un perfil; todo corre dentro de una transaccion que termina en ROLLBACK.
 -- Los archivos de evidencia se representan con filas de storage.objects (en Supabase real, el archivo subido a Storage).
 --
@@ -52,12 +55,14 @@ insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-0000000008ad', 'adm@prueba8.mx'),
  ('00000000-0000-0000-0000-0000000008ae', 'adm2@prueba8.mx'),
  ('00000000-0000-0000-0000-0000000008a7', 'tit@prueba8.mx'),
- ('00000000-0000-0000-0000-0000000008a0', 'aud@prueba8.mx');
+ ('00000000-0000-0000-0000-0000000008a0', 'aud@prueba8.mx'),
+ ('00000000-0000-0000-0000-00000000c8c3', 'cap.c@prueba8.mx');
 insert into core.perfil (id_usuario, nombre, rol, creado_en) values
- ('00000000-0000-0000-0000-00000000c8a1', 'Capturista A', 'capturista', '2030-01-01 10:00+00'),
- ('00000000-0000-0000-0000-00000000c8b2', 'Capturista B', 'capturista', '2030-01-01 11:00+00'),
- ('00000000-0000-0000-0000-0000000008ad', 'Administrador',  'administrador', '2030-01-01 12:00+00'),
- ('00000000-0000-0000-0000-0000000008ae', 'Administrador 2','administrador', '2030-01-01 12:30+00'),
+ ('00000000-0000-0000-0000-00000000c8a1', 'Administrador A', 'administrador', '2030-01-01 10:00+00'),
+ ('00000000-0000-0000-0000-00000000c8b2', 'Administrador B', 'administrador', '2030-01-01 11:00+00'),
+ ('00000000-0000-0000-0000-0000000008ad', 'Titular 1',       'administrador_titular', '2030-01-01 12:00+00'),
+ ('00000000-0000-0000-0000-0000000008ae', 'Titular 2',       'administrador_titular', '2030-01-01 12:30+00'),
+ ('00000000-0000-0000-0000-00000000c8c3', 'Capturista C (sin alcance en mediciones)', 'capturista', '2030-01-01 13:30+00'),
  ('00000000-0000-0000-0000-0000000008a7', 'Titular',        'administrador_titular', '2030-01-01 13:00+00'),
  ('00000000-0000-0000-0000-0000000008a0', 'Auditor',        'auditor', '2030-01-01 14:00+00');
 
@@ -65,7 +70,7 @@ do $$
 declare
   ca uuid := '00000000-0000-0000-0000-00000000c8a1'; cb uuid := '00000000-0000-0000-0000-00000000c8b2';
   ad uuid := '00000000-0000-0000-0000-0000000008ad'; ae uuid := '00000000-0000-0000-0000-0000000008ae';
-  ti uuid := '00000000-0000-0000-0000-0000000008a7'; au uuid := '00000000-0000-0000-0000-0000000008a0';
+  ti uuid := '00000000-0000-0000-0000-0000000008a7'; au uuid := '00000000-0000-0000-0000-0000000008a0'; cx uuid := '00000000-0000-0000-0000-00000000c8c3';
   ind text; ind2 text; unis text[]; r text; j jsonb; m1 uuid; m2 uuid; m3 uuid; m4 uuid; m5 uuid; per int;
   h1 text := repeat('a8', 32); h2 text := repeat('b8', 32); h3 text := repeat('c8', 32); h4 text := repeat('d8', 32);
   d record;
@@ -83,7 +88,7 @@ begin
          'valor', 10, 'desagregaciones', jsonb_build_object('mujeres', 4)));
   m1 := (j ->> 'id')::uuid;
   perform pg_temp.sin_identidad();
-  perform pg_temp.reg('G01 El Capturista da de alta una medicion: queda en borrador y a su nombre',
+  perform pg_temp.reg('G01 El Administrador da de alta una medicion: queda en borrador y a su nombre',
     (select estado = 'borrador' and usuario_captura = ca and valor = 10 and desagregaciones ->> 'mujeres' = '4' from core.medicion_indicador where id = m1), '');
   perform pg_temp.reg('G02 El periodo trimestral se crea solo, con etiqueta y fechas',
     (select etiqueta = '2041-T1' and tipo_periodo = 'trimestral' and fecha_inicio = '2041-01-01' and fecha_fin = '2041-03-31'
@@ -124,7 +129,10 @@ begin
   perform pg_temp.reg('G12 Un valor que no es numero se rechaza (22023)', r like '22023%', r);
   perform pg_temp.yo(ad);
   r := pg_temp.intenta(format($q$select api.fn_guardar_medicion(jsonb_build_object('id_indicador',%L,'id_unidad',%L,'tipo_periodo','anual','anio',2041,'valor',1))$q$, ind, unis[2]));
-  perform pg_temp.reg('G13 El Administrador no captura mediciones (42501)', r like '42501%', r);
+  perform pg_temp.reg('G13 El Titular no captura mediciones (42501)', r like '42501%', r);
+  perform pg_temp.yo(cx);
+  r := pg_temp.intenta(format($q$select api.fn_guardar_medicion(jsonb_build_object('id_indicador',%L,'id_unidad',%L,'tipo_periodo','anual','anio',2041,'valor',1))$q$, ind, unis[2]));
+  perform pg_temp.reg('G13b El Capturista ya no captura mediciones (42501)', r like '42501%', r);
   perform pg_temp.yo(au);
   r := pg_temp.intenta(format($q$select api.fn_guardar_medicion(jsonb_build_object('id_indicador',%L,'id_unidad',%L,'tipo_periodo','anual','anio',2041,'valor',1))$q$, ind, unis[2]));
   perform pg_temp.reg('G14 El Auditor no captura (42501)', r like '42501%', r);
@@ -133,7 +141,7 @@ begin
   perform pg_temp.reg('G15 El ciudadano (anon) no ejecuta la funcion (42501)', r like '42501%', r);
   perform pg_temp.yo(cb);
   r := pg_temp.intenta(format($q$select api.fn_guardar_medicion(jsonb_build_object('id',%L,'id_indicador',%L,'id_unidad',%L,'tipo_periodo','trimestral','anio',2041,'sub',1,'valor',77))$q$, m1, ind, unis[1]));
-  perform pg_temp.reg('G16 Otro Capturista no edita la medicion ajena (42501)', r like '42501%', r);
+  perform pg_temp.reg('G16 Otro Administrador no edita la medicion ajena (42501)', r like '42501%', r);
   perform pg_temp.yo(ca);
   j := api.fn_guardar_medicion(jsonb_build_object('id', m1, 'id_indicador', ind, 'id_unidad', unis[1], 'tipo_periodo', 'trimestral', 'anio', 2041, 'sub', 1, 'valor', 12));
   perform pg_temp.sin_identidad();
@@ -150,14 +158,17 @@ begin
   perform api.fn_registrar_evidencia(m1, 'Oficio', h1, 'application/pdf', 1000);
   perform pg_temp.yo(cb);
   r := pg_temp.intenta(format($q$select api.fn_enviar_medicion_revision(%L)$q$, m1));
-  perform pg_temp.reg('E02 Otro Capturista no envia la medicion ajena (42501)', r like '42501%', r);
+  perform pg_temp.reg('E02 Otro Administrador no envia la medicion ajena (42501)', r like '42501%', r);
   perform pg_temp.yo(ad);
   r := pg_temp.intenta(format($q$select api.fn_enviar_medicion_revision(%L)$q$, m1));
-  perform pg_temp.reg('E03 El Administrador no envia mediciones (42501)', r like '42501%', r);
+  perform pg_temp.reg('E03 El Titular no envia mediciones (42501)', r like '42501%', r);
+  perform pg_temp.yo(cx);
+  r := pg_temp.intenta(format($q$select api.fn_enviar_medicion_revision(%L)$q$, m1));
+  perform pg_temp.reg('E03b El Capturista no envia mediciones (42501)', r like '42501%', r);
   perform pg_temp.yo(ca);
   j := api.fn_enviar_medicion_revision(m1);
   perform pg_temp.sin_identidad();
-  perform pg_temp.reg('E04 Con evidencia vigente, el autor envia: queda en revision y sin firma de validacion',
+  perform pg_temp.reg('E04 Con evidencia vigente, el Administrador autor envia: queda en revision y sin firma de validacion',
     (select estado = 'revision' and usuario_validacion is null and fecha_validacion is null from core.medicion_indicador where id = m1), '');
   perform pg_temp.reg('E05 El envio queda en la bitacora a nombre del autor (CAMBIO_ESTADO borrador -> revision)',
     (select count(*) from core.bitacora_cambio where tabla_afectada = 'medicion_indicador' and id_registro = m1::text and accion = 'CAMBIO_ESTADO'
@@ -172,7 +183,10 @@ begin
   ---------------------------------------------------------------- DICTAMEN
   perform pg_temp.yo(ca);
   r := pg_temp.intenta(format($q$select api.fn_dictaminar_medicion(%L,'validar')$q$, m1));
-  perform pg_temp.reg('D01 El Capturista no dictamina (42501)', r like '42501%', r);
+  perform pg_temp.reg('D01 El Administrador que capturo no dictamina (42501)', r like '42501%', r);
+  perform pg_temp.yo(cx);
+  r := pg_temp.intenta(format($q$select api.fn_dictaminar_medicion(%L,'validar')$q$, m1));
+  perform pg_temp.reg('D01b El Capturista no dictamina (42501)', r like '42501%', r);
   perform pg_temp.yo(au);
   r := pg_temp.intenta(format($q$select api.fn_dictaminar_medicion(%L,'validar')$q$, m1));
   perform pg_temp.reg('D02 El Auditor no dictamina (42501)', r like '42501%', r);
@@ -194,12 +208,12 @@ begin
   perform pg_temp.yo(ad);
   j := api.fn_dictaminar_medicion(m1, 'validar', 'Cumple con la evidencia.');
   perform pg_temp.sin_identidad();
-  perform pg_temp.reg('D08 El Administrador valida: vigente_admin, firmada por quien valida y con fecha',
+  perform pg_temp.reg('D08 El Titular valida: vigente_admin, firmada por quien valida y con fecha',
     (select estado = 'vigente_admin' and usuario_validacion = ad and fecha_validacion is not null from core.medicion_indicador where id = m1), '');
   perform pg_temp.reg('D09 La validacion deja su dictamen (quien, de que estado a cual, comentario)',
     (select count(*) from core.dictamen where objeto_tipo = 'medicion' and objeto_id = m1::text and decision = 'validar'
         and estado_previo = 'revision' and estado_nuevo = 'vigente_admin' and id_usuario = ad and comentario = 'Cumple con la evidencia.') = 1, '');
-  perform pg_temp.reg('D10 La validacion queda en la bitacora de cambios a nombre del Administrador',
+  perform pg_temp.reg('D10 La validacion queda en la bitacora de cambios a nombre del Titular',
     (select count(*) from core.bitacora_cambio where tabla_afectada = 'medicion_indicador' and id_registro = m1::text and accion = 'CAMBIO_ESTADO'
         and id_usuario = ad and datos_nuevos ->> 'estado' = 'vigente_admin') = 1, '');
   perform pg_temp.yo(ae);
@@ -242,18 +256,19 @@ begin
   perform pg_temp.reg('X02 El rechazo deja su dictamen con el motivo',
     (select count(*) from core.dictamen where objeto_tipo = 'medicion' and objeto_id = m2::text and decision = 'rechazar'
         and estado_previo = 'revision' and estado_nuevo = 'rechazado' and id_usuario = ae and comentario like 'El valor no coincide%') = 1, '');
-  perform pg_temp.reg('X03 Rechazar una medicion no crea seguimiento de plazo (eso es de capas e instrumentos)',
-    (select count(*) from core.rechazo_seguimiento where objeto_id = m2::text) = 0, '');
+  perform pg_temp.reg('X03 (265) Rechazar una medicion SI abre seguimiento de plazo, para el Administrador que la capturo (pendiente, 10 dias habiles)',
+    (select count(*) from core.rechazo_seguimiento where objeto_tipo = 'medicion' and objeto_id = m2::text and id_destinatario = ca and estado = 'pendiente'
+        and fecha_limite = core.sumar_dias_habiles(core.hoy_mx(), 10)) = 1, '');
   perform pg_temp.yo(ca);
-  perform pg_temp.reg('X04 El Capturista ve la alerta: su medicion rechazada con el motivo y quien la rechazo',
-    (select count(*) from api.fn_mediciones_devueltas() v where v.id_medicion = m2 and v.motivo like 'El valor no coincide%' and v.devuelta_por = 'Administrador 2' and v.periodo = '2041-T1') = 1, '');
-  perform pg_temp.reg('X05 El Capturista lee el motivo tambien en api.dictamen (RLS: es su medicion)',
+  perform pg_temp.reg('X04 El Administrador autor ve la alerta: su medicion rechazada con el motivo y quien la rechazo',
+    (select count(*) from api.fn_mediciones_devueltas() v where v.id_medicion = m2 and v.motivo like 'El valor no coincide%' and v.devuelta_por = 'Titular 2' and v.periodo = '2041-T1') = 1, '');
+  perform pg_temp.reg('X05 El Administrador lee el motivo tambien en api.dictamen',
     pg_temp.cuenta(format($q$select 1 from api.dictamen where objeto_tipo = 'medicion' and objeto_id = %L and decision = 'rechazar'$q$, m2::text)) = 1, '');
-  perform pg_temp.yo(cb);
-  perform pg_temp.reg('X06 Otro Capturista no ve la alerta de una medicion ajena',
-    (select count(*) from api.fn_mediciones_devueltas() v where v.id_medicion = m2) = 0, '');
+  perform pg_temp.yo(cx);
+  perform pg_temp.reg('X06 (265) El Capturista ya no consulta las mediciones devueltas (42501)',
+    pg_temp.intenta($q$select * from api.fn_mediciones_devueltas()$q$) like '42501%', '');
   perform pg_temp.yo(ad);
-  perform pg_temp.reg('X07 La administracion ve todas las devueltas',
+  perform pg_temp.reg('X07 El Titular ve todas las devueltas',
     (select count(*) from api.fn_mediciones_devueltas() v where v.id_medicion = m2) = 1, '');
   perform pg_temp.yo(au);
   perform pg_temp.reg('X08 El Auditor tambien las ve',
@@ -268,7 +283,7 @@ begin
     (select estado = 'rechazado' and valor = 21 from core.medicion_indicador where id = m2), '');
   perform pg_temp.yo(cb);
   r := pg_temp.intenta(format($q$select api.fn_enviar_medicion_revision(%L)$q$, m2));
-  perform pg_temp.reg('X11 Otro Capturista no reenvia la medicion rechazada ajena (42501)', r like '42501%', r);
+  perform pg_temp.reg('X11 Otro Administrador no reenvia la medicion rechazada ajena (42501)', r like '42501%', r);
   -- reemplazo de evidencia (Ciclo 6) y reenvio
   perform pg_temp.sin_identidad();
   insert into storage.objects (bucket_id, name, metadata) values ('evidencias', m2 || '/' || h3 || '.png', '{"size": 2048}');
@@ -296,7 +311,7 @@ begin
   perform pg_temp.yo(ae);
   j := api.fn_dictaminar_medicion(m1, 'publicar');
   perform pg_temp.sin_identidad();
-  perform pg_temp.reg('P01 El Administrador publica la validada: vigente_publico',
+  perform pg_temp.reg('P01 El Titular publica la validada: vigente_publico',
     (select estado = 'vigente_publico' and usuario_validacion = ad from core.medicion_indicador where id = m1), '');
   perform pg_temp.reg('P02 La primera medicion publicada con valor fija la linea base del indicador',
     (select linea_base = 12 and anio_linea_base = 2041 from core.indicador where id = ind), '');
