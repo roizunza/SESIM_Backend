@@ -25,10 +25,10 @@ const VISTA_PREVIA = 5;
 /** Ícono de cada grupo de la vista Ejecutiva (el color nunca va solo: lleva ícono y palabra). */
 const ICONO_GRUPO = { 'en-meta': CircleCheck, atencion: TriangleAlert, rezago: OctagonX, comparativo: TrendingUp, neutro: MapIcon, pendiente: CircleDashed };
 
-function Tarjeta({ n, titulo, texto, chips, off = false, children }) {
+function Tarjeta({ n, titulo, texto, chips, children }) {
   return (
-    <section className={`sv-tarjeta rp-tarjeta${off ? ' rp-tarjeta--off' : ''}`} aria-label={`${n} ${titulo}`}>
-      <h3><span className="rp-num">{n}</span> {titulo}{off && <span className="rp-chip">Siguiente entrega</span>}</h3>
+    <section className="sv-tarjeta rp-tarjeta" aria-label={`${n} ${titulo}`}>
+      <h3><span className="rp-num">{n}</span> {titulo}</h3>
       <p>{texto}</p>
       <div className="rp-chips">{chips.map((c) => <span key={c} className="rp-chip">{c}</span>)}</div>
       {children}
@@ -190,7 +190,7 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
           <div className="rp-formatos"><Boton codigo="R3" formato="xlsx" pri /><Boton codigo="R3" formato="csv" /></div>
         </Tarjeta>
 
-        <Tarjeta n="R4" titulo="Devoluciones y plazos" texto="Capas, instrumentos e indicadores devueltos: motivo, quién devolvió, a quién, fecha límite, días hábiles restantes y estado. Las mediciones no entran." chips={['PDF', 'XLSX', 'CSV']}>
+        <Tarjeta n="R4" titulo="Devoluciones y plazos" texto="Capas, instrumentos, indicadores y mediciones devueltos: motivo, quién devolvió, a quién, fecha límite, días hábiles restantes y estado." chips={['PDF', 'XLSX', 'CSV']}>
           <div className="rp-form">
             <label>Desde<span className="rp-campo"><input type="date" value={filtros4.desde} onChange={cambiar4('desde')} aria-label="Desde (devoluciones)" /></span></label>
             <label>Hasta<span className="rp-campo"><input type="date" value={filtros4.hasta} onChange={cambiar4('hasta')} aria-label="Hasta (devoluciones)" /></span></label>

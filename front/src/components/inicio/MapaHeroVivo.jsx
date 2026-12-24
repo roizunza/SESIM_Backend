@@ -150,7 +150,10 @@ const MapaHeroVivo = () => {
           fetch(URL_EXTERIOR).then((r) => r.json()).catch(() => vacio),
         ]);
         if (!vivo) return;
-        maplibregl.setWorkerUrl(urlTrabajador); // Vite sirve el worker como archivo aparte
+        // Vite sirve el worker como archivo aparte (en la versión publicada `urlTrabajador` es su dirección). El servidor de DESARROLLO de Vite,
+        // en cambio, ignora el «?url» de una dependencia ya preempaquetada y entrega la clase del módulo: pasársela a MapLibre daba
+        // «e.endsWith is not a function». Solo se usa si es una dirección; si no, MapLibre toma su worker por omisión.
+        if (typeof urlTrabajador === 'string') maplibregl.setWorkerUrl(urlTrabajador);
 
         const c = resolverColores(raiz.parentElement);
         const movil = window.matchMedia('(max-width: 760px)').matches;

@@ -60,9 +60,13 @@ async function backendDisponible(gateway, anonKey, esperaMs = 2500) {
   }
 }
 
+// MapLibre se queda fuera del preempaquetado del servidor de DESARROLLO: el portal pide su worker con `?url` e `import.meta.url`, y el preempaquetado
+// los rompe («e.endsWith is not a function» / «Worker failed to load»). No cambia nada en `vite build`.
+const OPTIMIZAR = { exclude: ['maplibre-gl'] }
+
 function configDemostracion(env) {
   const { VITE_SUPABASE_ANON_KEY } = prepararEntornoDemostracion(env)
-  return { plugins: [react(), backendDemostracion(VITE_SUPABASE_ANON_KEY)] }
+  return { plugins: [react(), backendDemostracion(VITE_SUPABASE_ANON_KEY)], optimizeDeps: OPTIMIZAR }
 }
 
 export default defineConfig(async ({ command, mode, isPreview }) => {
@@ -82,6 +86,7 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
   }
   return {
     plugins: [react()],
+    optimizeDeps: OPTIMIZAR,
     server: { proxy },
     preview: { proxy },
   }

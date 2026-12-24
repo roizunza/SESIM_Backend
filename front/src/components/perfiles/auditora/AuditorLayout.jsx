@@ -31,9 +31,15 @@ import '../administradora/AdminPerfil.css';
  */
 const PASOS_GUIA = [
   { id: 'rol', sel: '.cap-pestanas', titulo: 'Tú observas, no decides', texto: 'Ves lo mismo que la administración, pero sin botones para aprobar, devolver, publicar ni dar de baja. Tu valor es que todo quede a la vista y registrado.', items: [
-    { marca: '1', texto: 'Capas, Instrumentos e Indicadores en una sola lista cada una. Busca por nombre y filtra por «Estado»: Borrador, En revisión, Validada o Publicada.' }] },
-  { id: 'accesos', sel: '.adm-accesos', titulo: 'Trazabilidad', texto: 'La vida de una capa, un instrumento o un indicador, de principio a fin: quién lo subió, quién lo revisó, qué se devolvió y a qué está vinculado. Las devoluciones y sus plazos están en la Bitácora, con el filtro «Devoluciones».' },
-  { id: 'reportes', sel: '.adm-acceso--reportes', titulo: 'Reportes', texto: 'Descarga en PDF, XLSX o CSV la bitácora con filtros, el corte del catálogo y, desde Trazabilidad, el expediente de un elemento. Cada archivo lleva cabecera y una huella SHA-256 para comprobar que no se alteró.' },
+    { marca: '1', texto: 'Capas, Instrumentos e Indicadores en una sola lista cada una. Busca por nombre y filtra por «Estado»: Borrador, En revisión, Validada o Publicada.' },
+    { marca: '2', texto: 'Las mediciones las captura el Administrador y las revisa el Titular; tú no las capturas ni las dictaminas. Las ves ya publicadas en Seguimiento y las devoluciones de mediciones en el reporte R4.' }] },
+  { id: 'accesos', sel: '.adm-accesos', titulo: 'Trazabilidad', texto: 'La vida de una capa, un instrumento o un indicador, de principio a fin: quién lo subió, quién lo revisó, qué se devolvió y a qué está vinculado. Los eventos de devolución de capas e instrumentos están en la Bitácora, con el filtro «Devoluciones»; las devoluciones con sus plazos, en el reporte R4.' },
+  { id: 'reportes', sel: '.adm-acceso--reportes', titulo: 'Reportes', texto: 'Cinco reportes, en PDF, XLSX o CSV. Cada archivo lleva cabecera y una huella SHA-256 para comprobar que no se alteró.', items: [
+    { marca: 'R1', texto: 'Bitácora de auditoría, con filtros.' },
+    { marca: 'R2', texto: 'Expediente de trazabilidad de un elemento (se pide desde Trazabilidad).' },
+    { marca: 'R3', texto: 'Corte del catálogo: capas, instrumentos e indicadores tal como están al generarlo.' },
+    { marca: 'R4', texto: 'Devoluciones y plazos de capas, instrumentos, indicadores y mediciones: motivo, a quién, fecha límite (10 días hábiles reales), días restantes y estado; las vencidas se calculan al consultar y no se modifica nada.' },
+    { marca: 'R5', texto: 'Estado del seguimiento: la vista Ejecutiva de lo publicado, con su semáforo, tal como está en el momento de descargar el archivo.' }] },
   { id: 'abrir-panel', sel: '.cap-toggle', selMovil: '.panel-fab', titulo: 'Abre o pliega tu panel', texto: 'Muestra el panel completo o lo deja como barra de íconos para tener más mapa.' },
   { id: 'capas', sel: '.adm-capas-btn', titulo: 'Capas del mapa', texto: 'Junto al zoom y la simbología. Abre el catálogo para encender capas y abrir su ficha. Al abrir una capa se enciende y se centra sola.' },
   { id: 'herramientas', sel: '.mc-grupo', titulo: 'Herramientas y simbología, juntas', texto: 'Capas, satélite o mapa claro, acercar, alejar, medir y esta guía van en una sola barra con la simbología debajo. Arrástrala desde el asa de la izquierda: viajan juntas.' },
@@ -168,7 +174,7 @@ const AuditorLayout = () => {
         titulo="Guía del Auditor"
         etiqueta="Guía de auditoría"
         encabezado="Observa todo, sin modificar nada"
-        intro="Te mostramos qué puedes consultar y dónde queda registrado todo lo que hace el equipo, en {total} pasos."
+        intro="Te mostramos qué puedes consultar, los cinco reportes que puedes descargar y dónde queda registrado todo lo que hace el equipo, en {total} pasos."
         recordatorio={<>Siempre podrás volver con el botón <b>?</b> de tu panel o del mapa.</>}
       />
 

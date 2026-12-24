@@ -109,7 +109,9 @@ test('reporteR4: cabecera, resumen por estado, vencidas sin anotar, huella y los
   assert.equal(cab['Resumen por estado'], 'Vencida: 1 · Pendiente: 1 · Sin seguimiento: 1 · Sin plazo (indicador): 1');
   assert.match(cab['Vencidas calculadas al consultar'], /^1 /);
   assert.match(cab['Cómo se calcula el estado'], /no modifica ningún registro/);
-  assert.match(cab['Fuera del reporte'], /Mediciones/);
+  assert.match(cab['Origen de los datos'], /mediciones/);
+  assert.match(cab['Fuera del reporte'], /validaciones y publicaciones/);
+  assert.doesNotMatch(cab['Fuera del reporte'], /no tienen plazo/, 'ya no se dice que las mediciones queden fuera');
   assert.ok(cab['Datos leídos del servidor']);
   assert.equal(cab.Registros, '4');
   const csv = aCsvReporte(rep);
@@ -267,6 +269,58 @@ test('flujo R4: estados al vuelo, días hábiles y casos «sin seguimiento» e i
   });
 });
 
+test('flujo R4 · mediciones (265): vencida al vuelo, retomada, atendida, descartada y «sin seguimiento», con filtro de tipo y los tres formatos', async () => {
+  await conDemo(async ({ como, demo }) => {
+    const admin = await como('admin'); const titular = await como('titular'); const aud = await como('auditor');
+    const idAdmin = demo.usuarios.get('admin@campeche.gob.mx').id;
+    const sembrar = (unidad) => demo.sembrarMedicion({ id_indicador: 'ZR01', id_unidad: unidad, id_periodo: 1, usuario_captura: idAdmin, valor: 10, estado: 'revision' });
+    const ms = ['04001', '04002', '04003', '04004', '04005', '04006'].map(sembrar);
+    // el Titular devuelve las seis con nota, como en el flujo real (cada una abre su seguimiento de 10 días hábiles)
+    for (const m of ms) await titular.rpc('fn_dictaminar_medicion', { p_id: m.id, p_decision: 'rechazar', p_comentario: `Falta el anexo ${m.id_unidad}` });
+    const seg = (m) => demo.seguimientos.find((x) => x.objeto_id === m.id);
+    // 0 pendiente · 1 vencida al vuelo · 2 retomada · 3 atendida · 4 descartada · 5 sin seguimiento (devuelta antes de la 265)
+    await admin.rpc('fn_decidir_rechazo', { p_id_dictamen: seg(ms[2]).id_dictamen, p_decision: 'retomar' });
+    Object.assign(seg(ms[3]), { estado: 'atendida', decidido_en: new Date().toISOString(), decidido_por: idAdmin });
+    await admin.rpc('fn_decidir_rechazo', { p_id_dictamen: seg(ms[4]).id_dictamen, p_decision: 'descartar' });
+    demo.seguimientos.splice(demo.seguimientos.indexOf(seg(ms[5])), 1);
+    // al final: las demás funciones de la base sí anotan vencimientos (core.vencer_rechazos); el reporte no
+    assert.equal(demo.moverFechaLimite(seg(ms[1]).id_dictamen, sumarDia(hoyMx(), -3)), true);
+
+    const { filas } = await leerDevoluciones({ tipo: 'medicion' }, aud);
+    assert.equal(filas.length, 6);
+    assert.ok(filas.every((f) => f.tipo === 'medicion'));
+    const por = Object.fromEntries(filas.map((f) => [f.objeto_id, f]));
+    const de = (i) => por[ms[i].id];
+    assert.deepEqual([de(0).estado, de(0).dias_habiles_restantes, de(0).destinatario], ['pendiente', 10, 'administrador']);
+    assert.deepEqual([de(1).estado, de(1).estado_guardado, de(1).dias_habiles_restantes], ['vencida', 'pendiente', null], 'vencida al vuelo: la tabla sigue diciendo pendiente');
+    assert.equal(vencidaSinAnotar(de(1)), true);
+    assert.equal(de(2).estado, 'retomada');
+    assert.deepEqual([de(3).estado, de(3).decidido_por], ['atendida', 'administrador']);
+    assert.equal(de(4).estado, 'descartada');
+    assert.deepEqual([de(5).estado, de(5).destinatario, de(5).fecha_limite, de(5).estado_guardado], ['sin_seguimiento', null, null, null]);
+    assert.match(de(0).titulo, /^Indicador de prueba R4 · Calkiní · /, 'título: indicador · unidad · periodo');
+    assert.equal(de(0).motivo, 'Falta el anexo 04001');
+    assert.equal(de(0).devuelto_por, 'Titular de prueba');
+    // la consulta no anotó nada: el vencimiento sigue sin guardarse
+    assert.equal(seg(ms[1]).estado, 'pendiente');
+    // «Todos» las trae junto con las demás; los otros tipos no las traen
+    assert.equal((await leerDevoluciones({}, aud)).filas.length, 6);
+    await titular.rpc('fn_rechazar_indicador', { p_id: 'ZR01', p_comentario: 'x' }).catch(() => null);
+    assert.equal((await leerDevoluciones({ tipo: 'capa' }, aud)).filas.length, 0);
+    // el archivo: etiqueta «Medición» y el resumen cuentan los seis estados
+    const rep = await reporteR4({ filas, filtros: { tipo: 'medicion' }, sesion: SESION });
+    assert.equal(rep.n, 6);
+    const cab = Object.fromEntries(rep.cabecera);
+    assert.match(cab.Filtros ?? cab['Filtros aplicados'] ?? '', /Medicion|Medición/i);
+    assert.match(cab['Resumen por estado'], /Vencida: 1/); assert.match(cab['Resumen por estado'], /Sin seguimiento: 1/);
+    assert.ok(rep.filas.every((f) => f[0] === 'Medición'));
+    assert.ok(rep.filas.some((f) => f[9] === 'Vencida (en la tabla: Pendiente)'));
+    assert.match(aCsvReporte(rep), /Medición,/);
+    assert.equal(hojasXlsx(rep)[0].filas.length, 7);
+    assert.equal(Buffer.from(pdfDeReporte(rep).slice(0, 5)).toString(), '%PDF-');
+  });
+});
+
 test('flujo R4: los filtros de tipo y de fechas llegan al servidor; un tipo inválido o fechas al revés son error, no se ignoran', async () => {
   await conDemo(async ({ como, demo }) => {
     demo.sembrarDevoluciones(SEMILLA());
@@ -277,7 +331,8 @@ test('flujo R4: los filtros de tipo y de fechas llegan al servidor; un tipo inv�
     assert.equal((await leerDevoluciones({ desde: sumarDia(hoyMx(), -3) }, aud)).filas.length, 2, 'las de hace 2 y 3 días');
     assert.equal((await leerDevoluciones({ hasta: sumarDia(hoyMx(), -30) }, aud)).filas.length, 1, 'la de hace 30 días (el día de la devolución se cuenta)');
     assert.equal((await leerDevoluciones({ desde: '2000-01-01', hasta: '2000-12-31' }, aud)).filas.length, 0);
-    await falla(aud.rpc('fn_reporte_devoluciones', { p_tipo: 'medicion' }), '22023', /no es valido/);
+    assert.equal((await leerDevoluciones({ tipo: 'medicion' }, aud)).filas.length, 0, 'tipo medicion es válido (265); sin mediciones devueltas, vacío');
+    await falla(aud.rpc('fn_reporte_devoluciones', { p_tipo: 'foto' }), '22023', /no es valido/);
     await falla(aud.rpc('fn_reporte_devoluciones', { p_tipo: 'CAPA' }), '22023', /no es valido/);
     await falla(leerDevoluciones({ desde: '2026-12-31', hasta: '2026-12-01' }, aud), '22023', /posterior/);
   });

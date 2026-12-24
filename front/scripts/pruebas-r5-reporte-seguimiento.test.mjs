@@ -387,7 +387,7 @@ test('R5 · cableado: la tarjeta está activa, lee en vivo, descarga los tres fo
   const textoCajon = leer('components/perfiles/auditora/CajonReportes.jsx');
   assert.match(cajon, /<Tarjeta n="R5" titulo="Estado del seguimiento"[^>]*chips=\{\['PDF', 'XLSX', 'CSV'\]\}>/);
   assert.ok(!/<Tarjeta n="R5"[^>]* off[ />]/.test(cajon), 'R5 ya no es «Siguiente entrega»');
-  assert.equal((textoCajon.match(/Siguiente entrega/g) ?? []).length, 1, 'solo queda la etiqueta genérica del componente Tarjeta');
+  assert.equal((textoCajon.match(/Siguiente entrega/g) ?? []).length, 0, 'ya no queda ninguna etiqueta «Siguiente entrega» (se retiró el soporte de tarjetas apagadas)');
   assert.ok(!/R5 en la siguiente entrega/.test(textoCajon));
   for (const f of ['pdf', 'xlsx', 'csv']) assert.ok(cajon.includes(`<Boton codigo="R5" formato="${f}"`), `botón ${f}`);
   assert.match(cajon, /codigo === 'R5'[\s\S]*await leerSeguimiento\(\)[\s\S]*reporteR5\(/, 'el archivo vuelve a leer el servidor al descargar');

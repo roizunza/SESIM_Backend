@@ -1,5 +1,5 @@
 /**
- * Reporte R4 «Devoluciones y plazos» del Auditor (Bloque 2, migración 264): lectura de `api.fn_reporte_devoluciones` y etiquetas.
+ * Reporte R4 «Devoluciones y plazos» del Auditor (Bloque 2, migración 264; con mediciones desde la 265): lectura de `api.fn_reporte_devoluciones` y etiquetas.
  *
  *  · La función es de SOLO LECTURA y solo la ejecuta el Auditor (los demás perfiles reciben 42501; el front no la ofrece a nadie más).
  *  · El estado ya viene calculado al vuelo: una devolución «pendiente» cuya fecha límite pasó llega como `vencida`, y `estado_guardado`
@@ -19,17 +19,18 @@ export const TIPOS_DEVOLUCION = [
   { id: 'capa', titulo: 'Capas' },
   { id: 'instrumento', titulo: 'Instrumentos' },
   { id: 'indicador', titulo: 'Indicadores' },
+  { id: 'medicion', titulo: 'Mediciones' },
 ];
-export const NOMBRE_TIPO = { capa: 'Capa', instrumento: 'Instrumento', indicador: 'Indicador' };
+export const NOMBRE_TIPO = { capa: 'Capa', instrumento: 'Instrumento', indicador: 'Indicador', medicion: 'Medición' };
 
-/** Texto de cada estado. `sin_seguimiento` y `sin_plazo` son distintos: lo primero es una capa o instrumento sin fila de seguimiento (no hay a quién avisar ni plazo); lo segundo, un indicador (nunca lleva plazo). */
+/** Texto de cada estado. `sin_seguimiento` y `sin_plazo` son distintos: lo primero es una capa, instrumento o medición sin fila de seguimiento (no hay a quién avisar ni plazo; en mediciones son las devueltas antes de la migración 265); lo segundo, un indicador (nunca lleva plazo). */
 export const ESTADO_DEVOLUCION = {
   pendiente: { texto: 'Pendiente', nota: 'Con plazo corriendo, sin atender.', tono: 'e3' },
   retomada: { texto: 'Retomada', nota: 'Quien recibió la devolución la retomó; el plazo sigue corriendo.', tono: 'e1' },
   atendida: { texto: 'Atendida', nota: 'Ya se atendió.', tono: 'e1' },
   descartada: { texto: 'Descartada', nota: 'Se decidió no atenderla.', tono: 'e4' },
   vencida: { texto: 'Vencida', nota: 'Pasó la fecha límite sin atenderse.', tono: 'e2' },
-  sin_seguimiento: { texto: 'Sin seguimiento', nota: 'Capa o instrumento devuelto sin registro de seguimiento: no tiene destinatario ni plazo.', tono: 'e4' },
+  sin_seguimiento: { texto: 'Sin seguimiento', nota: 'Capa, instrumento o medición devuelta sin registro de seguimiento: no tiene destinatario ni plazo.', tono: 'e4' },
   sin_plazo: { texto: 'Sin plazo (indicador)', nota: 'Los indicadores devueltos llevan la nota del Titular, sin destinatario ni plazo.', tono: 'e5' },
 };
 /** Orden en que se listan los estados en el resumen: lo que pide atención primero. */
@@ -61,7 +62,7 @@ export function resumenPorEstado(filas) {
 }
 
 /**
- * Lee las devoluciones que cumplen los filtros. Filtros: { desde, hasta (YYYY-MM-DD, incluyentes, hora de Ciudad de México), tipo ('' | capa | instrumento | indicador) }.
+ * Lee las devoluciones que cumplen los filtros. Filtros: { desde, hasta (YYYY-MM-DD, incluyentes, hora de Ciudad de México), tipo ('' | capa | instrumento | indicador | medicion) }.
  * Devuelve { filas, tope } (`tope`: hay más devoluciones de las que caben en TOPE_FILAS; `filas` trae exactamente TOPE_FILAS).
  * Falla (no devuelve algo parcial) si el servidor responde error, no entrega una lista, o no respeta la paginación.
  */

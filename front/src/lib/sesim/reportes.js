@@ -93,7 +93,7 @@ export function hojasXlsx(rep) {
     ...datos,
     {
       nombre: 'Control',
-      filas: [['Dato', 'Valor'], ...rep.cabecera, ...rep.avisos.map((a) => ['Aviso', a]), ['SHA-256 de los datos', rep.huella], ['Registros', String(rep.n)]],
+      filas: [['Dato', 'Valor'], ...rep.cabecera, ...rep.avisos.map((a) => ['Aviso', a]), ['SHA-256 de los datos', rep.huella]], // «Registros» ya viene en la cabecera (con «(tope)» si el reporte está incompleto)
     },
   ];
 }
@@ -123,15 +123,47 @@ const escPdf = (bytes) => {
 const PAG = { ancho: 842, alto: 595, margen: 36, tam: 8, interlinea: 10.5 };
 const CHAR = PAG.tam * 0.6;
 const MAX_CHARS = Math.floor((PAG.ancho - 2 * PAG.margen) / CHAR);
+/** Mayor largo de palabra que anchosColumnas intenta no partir (las más largas, como rutas o claves, sí se parten con guion). */
+const PISO_PALABRA = 16;
 
-/** Parte un texto en líneas de a lo más `ancho` caracteres (por palabras; corta las palabras muy largas). */
+/**
+ * Parte una palabra más larga que `ancho` sin trozos de una o dos letras:
+ *  · si trae separadores (guion, guion bajo, diagonal, punto o dos puntos: claves, rutas, UUID), corta DESPUÉS de un separador y agrupa los
+ *    tramos de a tantos como quepan («86820eb2-38aa-4864-» / «abe8-b7b65f8922f9»), sin agregar más guiones;
+ *  · si un tramo sigue siendo más largo que `ancho` (o no hay separadores), lo parte en trozos de tamaño parejo con guion al final de cada trozo
+ *    menos el último («Administrador» en 9 → «Adminis-» / «trador», no «Administra» / «d» / «or»).
+ * Ningún trozo mide más de `ancho`. Si el ancho es demasiado angosto para guion (≤ 3), corta a secas.
+ */
+function partirPalabra(p, ancho) {
+  if (ancho <= 3) { const r = []; for (let i = 0; i < p.length; i += Math.max(1, ancho)) r.push(p.slice(i, i + Math.max(1, ancho))); return r; }
+  const parejos = (t) => { // trozos de tamaño parejo con guion
+    const k = Math.ceil(t.length / (ancho - 1)); const r = []; let i = 0;
+    for (let j = 0; j < k; j += 1) { const n = Math.ceil((t.length - i) / (k - j)); r.push(t.slice(i, i + n) + (j < k - 1 ? '-' : '')); i += n; }
+    return r;
+  };
+  const tramos = p.match(/[^-_/.:]*[-_/.:]?/g).filter(Boolean);
+  const r = []; let cur = '';
+  for (const t of tramos) {
+    if (t.length > ancho) { if (cur) { r.push(cur); cur = ''; } const q = parejos(t); cur = q.pop(); r.push(...q); } // el último trozo queda abierto para seguir agrupando
+    else if (cur.length + t.length <= ancho) cur += t;
+    else { r.push(cur); cur = t; }
+  }
+  if (cur) r.push(cur);
+  return r;
+}
+
+/** Parte un texto en líneas de a lo más `ancho` caracteres (por palabras; las palabras más largas que `ancho` se parten con guion, en trozos parejos). */
 export function envolver(texto, ancho) {
   const t = limpio(texto);
   if (!t) return [''];
   const out = []; let linea = '';
   for (const pal of t.split(' ')) {
     let p = pal;
-    while (p.length > ancho) { if (linea) { out.push(linea); linea = ''; } out.push(p.slice(0, ancho)); p = p.slice(ancho); }
+    if (p.length > ancho) {
+      if (linea) { out.push(linea); linea = ''; }
+      const trozos = partirPalabra(p, ancho);
+      p = trozos.pop(); out.push(...trozos);
+    }
     if (!linea) linea = p;
     else if (linea.length + 1 + p.length <= ancho) linea += ` ${p}`;
     else { out.push(linea); linea = p; }
@@ -151,11 +183,21 @@ export function anchosColumnas(columnas, filas, maximo = MAX_CHARS, cuantil = 1)
     return ls.length ? ls[Math.min(ls.length - 1, Math.floor(cuantil * (ls.length - 1)))] : 0;
   };
   const w = columnas.map((c, i) => Math.min(48, Math.max(c.length, 6, largo(i))));
+  // Piso de cada columna: la palabra más larga (hasta PISO_PALABRA letras) de su encabezado y sus celdas, para no partir palabras normales
+  // («Administrador», «instrumentos») en pedacitos mientras haya de dónde quitar espacio a otras columnas.
+  const palabra = (t) => Math.max(0, ...limpio(t).split(' ').map((x) => x.length));
+  const piso = columnas.map((c, i) => Math.min(PISO_PALABRA, Math.max(6, palabra(c), ...filas.slice(0, 200).map((f) => palabra(f[i])))));
+  // Con cuantil < 1 el ancho puede quedar por debajo de la palabra más larga («Accgir01» en 7): se sube al piso y, si no cabe, el ciclo de abajo lo vuelve a bajar.
+  piso.forEach((x, i) => { if (w[i] < x) w[i] = x; });
   const sep = 2 * (columnas.length - 1);
-  while (w.reduce((s, x) => s + x, 0) + sep > maximo) {
-    const i = w.indexOf(Math.max(...w));
-    if (w[i] <= 6) break;
-    w[i] -= 1;
+  const suma = () => w.reduce((s, x) => s + x, 0) + sep;
+  for (const suelo of [piso, columnas.map(() => 6)]) {
+    while (suma() > maximo) {
+      let i = -1;
+      w.forEach((x, j) => { if (x > suelo[j] && (i < 0 || x > w[i])) i = j; });
+      if (i < 0) break;
+      w[i] -= 1;
+    }
   }
   return w;
 }
@@ -248,7 +290,9 @@ const guardar = (blob, nombre) => {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 };
-export const nombreArchivo = (rep, ext) => `${rep.codigo.toLowerCase()}_${slug(rep.titulo)}_${rep.generado.slice(0, 10)}.${ext}`;
+/** Fecha (YYYY-MM-DD) del instante `iso` en la hora de Ciudad de México: de noche en México el día UTC ya es el siguiente, y el archivo debe llevar el del reloj de quien lo genera. */
+export const fechaArchivo = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+export const nombreArchivo = (rep, ext) => `${rep.codigo.toLowerCase()}_${slug(rep.titulo)}_${fechaArchivo(rep.generado)}.${ext}`;
 
 export async function descargarReporte(rep, formato) {
   if (formato === 'csv') return guardar(new Blob([`﻿${aCsvReporte(rep)}`], { type: 'text/csv;charset=utf-8' }), nombreArchivo(rep, 'csv'));

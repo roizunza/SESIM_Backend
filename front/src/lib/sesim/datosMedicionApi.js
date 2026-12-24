@@ -3,7 +3,7 @@ import { huellaSha256, validarArchivoEvidencia, EVIDENCIA_TIPOS } from './catalo
 import { planAnexo } from './datosMedicion';
 
 /**
- * Capa de datos REAL del cajón «Datos» (Bloque 3 · Paso 2). Reemplaza a la simulación en memoria (`capturaSimulada.js`).
+ * Capa de datos REAL del cajón «Datos» (Bloque 3 · Paso 2). Reemplazó a la simulación en memoria (`capturaSimulada.js`, ya retirada).
  *
  * Lecturas (la RLS de la base decide qué ve cada perfil):
  *   api.medicion_indicador · api.periodo · api.evidencia_medicion (vigentes) · api.fn_mediciones_devueltas() ·

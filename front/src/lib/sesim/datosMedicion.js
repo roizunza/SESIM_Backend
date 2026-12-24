@@ -1,7 +1,7 @@
 /**
  * Reglas puras del cajón «Datos» (Bloque 3 · Paso 2): captura del Administrador y revisión del Titular sobre mediciones REALES.
  *
- * Sustituye a `capturaSimulada.js` (la simulación en memoria). Sin React ni red: aquí solo se traduce lo que devuelve el servidor
+ * Sustituyó a `capturaSimulada.js` (la simulación en memoria, ya retirada). Sin React ni red: aquí solo se traduce lo que devuelve el servidor
  * (api.medicion_indicador, api.periodo, api.evidencia_medicion y las devoluciones con plazo de la migración 265) a lo que pinta
  * la pantalla, y se arma el plan de lo que hay que guardar. El servidor vuelve a decidir cada permiso y cada regla: si rechaza algo,
  * su mensaje es el que manda (aquí solo se evita mandar lo que ya se sabe inválido).

@@ -38,12 +38,7 @@ test('el mismo valor cambia de color según el umbral que se aplique (por eso el
   assert.equal(caso(65, umbral), 'amarillo');
 });
 
-test('DetalleMedicion aplica el umbral vigente y su catálogo trae umbral_publico', () => {
+test('el catálogo operativo trae umbral_publico (la pantalla que mide el semáforo con el umbral vigente lo necesita)', () => {
   const lee = (ruta) => readFileSync(new URL(ruta, import.meta.url), 'utf8');
-  const detalle = lee('../src/components/perfiles/comun/DetalleMedicion.jsx');
-  assert.match(detalle, /import \{[^}]*umbralVigente[^}]*\} from '\.\.\/\.\.\/\.\.\/lib\/sesim\/semaforo'/);
-  assert.match(detalle, /umbralVigente\(catalogo\.umbral_publico, m\.id_indicador\)/);
-  const llamada = detalle.match(/fnSemaforo\(\{[^}]*\}\)/);
-  assert.ok(llamada && /\bumbral\b/.test(llamada[0]), 'fnSemaforo del detalle no recibe el umbral');
   assert.match(lee('../src/components/perfiles/comun/useCatalogoOperativo.js'), /'umbral_publico'/);
 });

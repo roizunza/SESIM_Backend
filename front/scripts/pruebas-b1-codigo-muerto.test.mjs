@@ -15,8 +15,7 @@ test('supabase.js ya no trae altaUsuario ni cambiarActivo ni llama a /admin/alta
   assert.doesNotMatch(t, /metodo:\s*'PATCH'/, 'nadie edita api.perfil directo (H1)');
 });
 
-test('operacion.js ya no trae el canjearInvitacion simulado; el canje real sigue en catalogoApi.js', () => {
-  assert.doesNotMatch(leer('src/lib/sesim/operacion.js'), /canjearInvitacion/);
+test('el canje real de invitación está en catalogoApi.js y lo usa la pantalla de aceptación', () => {
   assert.match(leer('src/lib/sesim/catalogoApi.js'), /export const canjearInvitacion/);
   assert.match(leer('src/pages/AceptarInvitacion.jsx'), /canjearInvitacion/);
 });
@@ -37,10 +36,4 @@ test('el servidor de demostración no ofrece alta directa y rechaza el PATCH dir
 test('el canje de invitación no manda ámbito, municipio ni dependencia desde la pantalla (H4)', () => {
   const t = leer('src/pages/AceptarInvitacion.jsx');
   assert.match(t, /canjearInvitacion\(\{ token, password, nombre: nombre\.trim\(\) \}\)/);
-});
-
-test('operacion.js sigue cargando sin el código retirado', async () => {
-  const op = await import('../src/lib/sesim/operacion.js');
-  assert.equal(typeof op.estadoInvitacion, 'function');
-  assert.equal(op.canjearInvitacion, undefined);
 });

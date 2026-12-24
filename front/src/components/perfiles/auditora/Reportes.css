@@ -7,8 +7,6 @@
 .rp-tarjeta p { margin: 0; font-size: .82rem; line-height: 1.45; color: var(--sv-tinta2); }
 .rp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rp-chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--sv-borde); font-size: .72rem; font-weight: 600; color: var(--sv-tinta2); }
-.rp-tarjeta--off { opacity: .72; }
-.rp-tarjeta--off h3 .rp-chip { margin-left: auto; }
 .rp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rp-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .74rem; font-weight: 700; letter-spacing: .04em; color: var(--sv-tinta2); }
 .rp-form .rp-ancho { grid-column: 1 / -1; }

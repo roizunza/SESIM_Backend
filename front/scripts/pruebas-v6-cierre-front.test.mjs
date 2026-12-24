@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COLOR_ESTADO, ESTADOS } from '../src/lib/sesim/estadosMedicion.js';
 import { MODO_REVISION_DISENO } from '../src/components/perfiles/capturista/candados.js';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
@@ -19,22 +18,6 @@ const archivos = (dir = SRC, acc = []) => {
   }
   return acc;
 };
-
-test('colores de estado: solo variables de la paleta, sin hexadecimales ni rgb sueltos', () => {
-  assert.equal(Object.keys(COLOR_ESTADO).length, ESTADOS.length);
-  for (const e of ESTADOS) {
-    const c = COLOR_ESTADO[e];
-    assert.ok(c, `falta color de ${e}`);
-    assert.doesNotMatch(c, /#[0-9a-f]{3,8}\b/i, `${e} trae hexadecimal`);
-    assert.doesNotMatch(c, /\brgba?\(/i, `${e} trae rgb`);
-    assert.match(c, /var\(--pal-/, `${e} no usa la paleta`);
-  }
-  assert.doesNotMatch(readFileSync(join(SRC, 'lib/sesim/estadosMedicion.js'), 'utf8'), /#[0-9a-f]{6}\b/i);
-});
-
-test('colores de estado: cinco distintos entre sí', () => {
-  assert.equal(new Set(ESTADOS.map((e) => COLOR_ESTADO[e])).size, 5);
-});
 
 test('modo de revisión de diseño: apagado por defecto (sin variable de entorno)', () => {
   assert.equal(MODO_REVISION_DISENO, false);

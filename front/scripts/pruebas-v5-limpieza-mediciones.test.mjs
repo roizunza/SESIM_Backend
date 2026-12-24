@@ -1,4 +1,4 @@
-// Limpieza de la capa local de mediciones (22-dic-2026): DetalleMedicion y PanelDictamen ya no leen operacion.js (localStorage),
+// Limpieza de la capa local de mediciones (22-dic-2026, cerrada el 23-dic-2026 con el Paso 3 del Bloque 3): nadie importa operacion.js (localStorage),
 // y «Devoluciones y plazos» muestra «Reabrir» según la regla de roles.
 // Ejecutar (desde front/):  node --experimental-strip-types --import ./scripts/registrar-ts.mjs --test scripts/pruebas-v5-limpieza-mediciones.test.mjs
 import test from 'node:test';
@@ -7,7 +7,6 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { puedeReabrir } from '../src/components/perfiles/comun/reglasRechazos.js';
-import { ESTADOS, ETIQUETA_ESTADO, COLOR_ESTADO } from '../src/lib/sesim/estadosMedicion.js';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const leer = (rel) => readFileSync(join(SRC, rel), 'utf8');
@@ -46,35 +45,36 @@ test('reabrir: solo vencidas o quitadas de la lista', () => {
   assert.equal(puedeReabrir({ rol: 'administrador_titular', idUsuario: 't1', fila: null }), false);
 });
 
-test('las pantallas reales de medición y la lectura del catálogo no importan operacion.js', () => {
-  for (const rel of ['components/perfiles/comun/DetalleMedicion.jsx', 'components/perfiles/administradora/PanelDictamen.jsx', 'components/perfiles/comun/BandejaMediciones.jsx', 'components/perfiles/administradora/DashboardKPIs.jsx', 'lib/sesim/useCatalogo.js']) {
-    assert.doesNotMatch(leer(rel), /sesim\/operacion['"]/, rel);
-  }
-  assert.match(leer('components/perfiles/administradora/PanelDictamen.jsx'), /dictaminarMedicionApi/);
-  assert.match(leer('components/perfiles/comun/DetalleMedicion.jsx'), /useMediciones/);
-  assert.doesNotMatch(leer('components/perfiles/comun/DetalleMedicion.jsx'), /\breal\b/, 'ya no hay modo local/real');
-});
+// Código local retirado (D9, Bloque 3 · Paso 3): estos archivos ya no los usa ninguna pantalla. Pueden seguir en disco hasta que se borren a mano
+// (`git rm`); lo que importa es que NADIE más los importe. Si algún día se borran, la prueba sigue pasando.
+const RETIRADOS = ['lib/sesim/operacion.js', 'lib/sesim/estadosMedicion.js', 'lib/sesim/bitacoraOperativa.js', 'lib/sesim/capturaSimulada.js', 'lib/sesim/medicionesApi.js',
+  'components/perfiles/administradora/DashboardKPIs.jsx', 'components/perfiles/administradora/PanelDictamen.jsx', 'components/perfiles/comun/BandejaMediciones.jsx',
+  'components/perfiles/comun/DetalleMedicion.jsx', 'components/perfiles/comun/BitacoraCuentas.jsx', 'components/bitacora/BitacoraLogs.tsx',
+  'components/bitacora/DictamenModal.tsx', 'components/bitacora/bitacora-logs.css'];
+const base = (rel) => rel.replace(/^.*\//, '').replace(/\.[a-z]+$/, '');
 
-test('quién todavía importa operacion.js: lista cerrada (si aparece otro, se nota)', () => {
+test('nadie importa operacion.js ni el resto del código local retirado (solo ellos mismos se citan entre sí)', () => {
   const hallados = [];
   const recorrer = (dir) => {
     for (const n of readdirSync(dir)) {
       const p = join(dir, n);
-      if (statSync(p).isDirectory()) recorrer(p);
-      else if (/\.(jsx?|tsx?)$/.test(n) && /from ['"][./]+(?:[\w./]*\/)?operacion['"]/.test(readFileSync(p, 'utf8'))) hallados.push(p.slice(SRC.length).replaceAll('\\', '/'));
+      if (statSync(p).isDirectory()) { recorrer(p); continue; }
+      const rel = p.slice(SRC.length).replaceAll('\\', '/');
+      if (!/\.(jsx?|tsx?|css)$/.test(n) || RETIRADOS.includes(rel)) continue;
+      const t = readFileSync(p, 'utf8');
+      for (const r of RETIRADOS) {
+        const b = base(r);
+        if (new RegExp(`(?:from\\s+|import\\(\\s*|@import\\s+(?:url\\()?)['"][^'"]*/${b}(?:\\.[a-z]+)?['"]`).test(t)) hallados.push(`${rel} → ${r}`);
+      }
     }
   };
   recorrer(SRC);
-  assert.deepEqual(hallados.sort(), [
-    'components/geovisor/AdminMapViewer.jsx',
-    'pages/BitacoraPagina.jsx',
-  ]);
+  assert.deepEqual(hallados, []);
 });
 
-test('los estados de medición son los mismos desde operacion.js y desde estadosMedicion.js', async () => {
-  const op = await import('../src/lib/sesim/operacion.js');
-  assert.deepEqual(op.ESTADOS, ESTADOS);
-  assert.equal(op.ETIQUETA_ESTADO, ETIQUETA_ESTADO);
-  assert.equal(op.COLOR_ESTADO, COLOR_ESTADO);
-  assert.equal(ESTADOS.length, 5);
+test('las pantallas vivas de mediciones son las del cajón «Datos» (datosMedicion y datosMedicionApi), sin localStorage', () => {
+  for (const rel of ['lib/sesim/datosMedicion.js', 'lib/sesim/datosMedicionApi.js', 'components/perfiles/administradora/CajonDatos.jsx', 'components/perfiles/administradora/CapturaDatos.jsx', 'components/perfiles/administradora/RevisionDatos.jsx']) {
+    assert.doesNotMatch(leer(rel), /localStorage|sessionStorage/, rel);
+  }
+  assert.doesNotMatch(leer('lib/sesim/useCatalogo.js'), /sesim\/operacion['"]/);
 });

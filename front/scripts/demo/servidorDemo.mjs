@@ -59,6 +59,7 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
   if (!catalogo.unidad_territorial?.length) catalogo.unidad_territorial = unidadesDemo();
   catalogo.periodo ??= [];
   catalogo.capa ??= []; // la demo no trae capas; sin la tabla el panel de Devoluciones marcaba «No existe la tabla api.capa»
+  catalogo.capa_clases ??= []; // idem: el catálogo de capas lee api.capa_clases y sin la tabla el Auditor veía «No existe la tabla api.capa_clases»
   const usuarios = new Map(); // correo -> { id, password, nombre, rol, activo, conPerfil, ultimo_acceso, creado_en }
   const refresh = new Map();
   const bitacora = [];
@@ -382,7 +383,7 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
     fn_reporte_devoluciones: ({ p_desde = null, p_hasta = null, p_tipo = null }, yo) => {
       if (yo.rol !== 'auditor') return ERROR_ROL('consultar el reporte de devoluciones (reporte del Auditor)');
       const tipo = recortar(p_tipo);
-      if (tipo && !['capa', 'instrumento', 'indicador'].includes(tipo)) return { status: 400, cuerpo: { code: '22023', message: `El tipo "${tipo}" no es valido: use capa, instrumento o indicador.` } };
+      if (tipo && !['capa', 'instrumento', 'indicador', 'medicion'].includes(tipo)) return { status: 400, cuerpo: { code: '22023', message: `El tipo "${tipo}" no es valido: use capa, instrumento, indicador o medicion.` } };
       if (p_desde && p_hasta && p_desde > p_hasta) return { status: 400, cuerpo: { code: '22023', message: 'La fecha inicial es posterior a la final.' } };
       const hoy = diaMx(new Date());
       const deCapaOInstrumento = devolucionesSembradas.map((d) => {
@@ -400,13 +401,26 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
         devuelto_por: porId(d.id_usuario)?.[1].nombre ?? null, id_destinatario: null, destinatario: null, fecha_limite: null, dias_habiles_restantes: null,
         estado: 'sin_plazo', estado_guardado: null, decidido_en: null, decidido_por: null,
       }));
-      const filas = [...deCapaOInstrumento, ...deIndicador]
+      // Migración 265: las devoluciones de mediciones salen con su seguimiento (plazo de 10 días hábiles); sin seguimiento = devuelta antes de la 265.
+      // Igual que en la base: «vencida» se calcula al leer, sin anotar nada (estado_guardado conserva lo que dice la tabla).
+      const deMedicion = dictamenesMedicion.filter((d) => d.decision === 'rechazar').map((d) => {
+        const x = seguimientos.find((y) => y.id_dictamen === d.id);
+        const m = mediciones.find((y) => y.id === d.objeto_id);
+        const corre = !!x && ['pendiente', 'retomada'].includes(x.estado);
+        return {
+          id_dictamen: d.id, tipo: 'medicion', objeto_id: d.objeto_id, titulo: m ? etiquetaMedicion(m) : null, motivo: d.comentario, devuelto_en: d.fecha, devuelto_por: nombreDe(d.id_usuario) ?? null,
+          id_destinatario: x?.id_destinatario ?? null, destinatario: x ? nombreDe(x.id_destinatario) ?? null : null, fecha_limite: x?.fecha_limite ?? null,
+          dias_habiles_restantes: corre && x.fecha_limite >= hoy ? habilesEntre(hoy, x.fecha_limite) : null,
+          estado: !x ? 'sin_seguimiento' : corre && x.fecha_limite < hoy ? 'vencida' : x.estado, estado_guardado: x ? x.estado : null, decidido_en: x?.decidido_en ?? null, decidido_por: x?.decidido_por ? nombreDe(x.decidido_por) ?? null : null,
+        };
+      });
+      const filas = [...deCapaOInstrumento, ...deIndicador, ...deMedicion]
         .filter((f) => (!tipo || f.tipo === tipo) && (!p_desde || diaMx(new Date(f.devuelto_en)) >= p_desde) && (!p_hasta || diaMx(new Date(f.devuelto_en)) <= p_hasta))
         .sort((a, b) => (a.devuelto_en < b.devuelto_en ? 1 : a.devuelto_en > b.devuelto_en ? -1 : a.tipo.localeCompare(b.tipo) || a.objeto_id.localeCompare(b.objeto_id) || a.id_dictamen.localeCompare(b.id_dictamen)));
       return { cuerpo: filas, paginar: true };
     },
     fn_guardar_dia_inhabil: ({ p_fecha, p_descripcion }, yo) => {
-      if (!['administrador', 'administrador_titular'].includes(yo.rol)) return ERROR_ROL('registrar días inhábiles');
+      if (yo.rol !== 'administrador_titular') return ERROR_ROL('administrar el calendario de días inhábiles'); // 225: solo el Titular
       if (!p_fecha) return { status: 400, cuerpo: { code: '22023', message: 'Indique la fecha.' } };
       const i = diasInhabiles.findIndex((d) => d.fecha === p_fecha);
       const fila = { fecha: p_fecha, descripcion: p_descripcion ?? '' };
@@ -414,7 +428,7 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       return { cuerpo: fila };
     },
     fn_quitar_dia_inhabil: ({ p_fecha }, yo) => {
-      if (!['administrador', 'administrador_titular'].includes(yo.rol)) return ERROR_ROL('quitar días inhábiles');
+      if (yo.rol !== 'administrador_titular') return ERROR_ROL('administrar el calendario de días inhábiles'); // 225: solo el Titular
       const i = diasInhabiles.findIndex((d) => d.fecha === p_fecha);
       if (i >= 0) diasInhabiles.splice(i, 1);
       return { cuerpo: { ok: i >= 0 } };

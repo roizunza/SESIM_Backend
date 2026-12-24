@@ -4,7 +4,7 @@ import { tablas, contenido } from './api';
 /**
  * Hook: carga varias tablas del catálogo y devuelve `{ datos, error }`.
  * `datos` es null mientras carga; después `{ indicador: [...], ... }`.
- * Solo lo que llega del servidor: desde el 22-dic-2026 ya no se mezcla nada guardado en el navegador (operacion.js / localStorage),
+ * Solo lo que llega del servidor: desde el 22-dic-2026 ya no se mezcla nada guardado en el navegador (el antiguo operacion.js / localStorage se retiró en el Paso 3 del Bloque 3),
  * para que ninguna pantalla muestre mediciones o líneas base que no existen en la base.
  */
 export function useCatalogo(nombres) {

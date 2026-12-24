@@ -4,7 +4,8 @@
  * Qué decide este módulo:
  *  · qué campos tiene la ficha y en qué secciones (Identidad · Cómo se mide · Meta y semáforo);
  *  · el medidor «para aprobar»: el MÍNIMO lo exige la base (tendencia o valor de la meta, compuerta de la 203) y los
- *    CINCO RECOMENDADOS (decisión J2 + K6/K7 de Rocío) los pide el front pero no bloquean nada;
+ *    CINCO DATOS DE CÓMO SE MIDE (decisión J2 + K6/K7 de Rocío). Desde la migración 263 CUATRO de ellos (unidad, base, frecuencia y tipo de meta
+ *    definido) SÍ bloquean el envío a revisión (`DATOS_PARA_TITULAR`); solo «Nivel estatal» es opcional;
  *  · qué botones tiene cada perfil (I2: el Titular solo revisa en pantalla; el Administrador propone y edita mientras no esté aprobado);
  *  · las cargas que se mandan a `api.fn_guardar_indicador`.
  *
@@ -28,7 +29,7 @@ export const TIPOS_META = [
 export const NIVELES_MIR = ['Fin', 'Propósito', 'Componentes', 'Actividades'];
 export const TENDENCIAS = ['Ascendente', 'Descendente'];
 
-/** Los cinco recomendados del medidor (J2). */
+/** Los cinco datos de cómo se mide que muestra el medidor (J2). Cuatro bloquean el envío a revisión (`DATOS_PARA_TITULAR`); `nivel_estatal` es opcional. */
 export const RECOMENDADOS = [
   { clave: 'unidad_medida', etiqueta: 'Unidad de medida' },
   { clave: 'base_medicion', etiqueta: 'Base de medición' },
@@ -93,7 +94,8 @@ export function recomendadoCumplido(ind, clave) {
 /** Estado del medidor «para aprobar». */
 export function medidor(ind) {
   const minimo = cumpleMinimo(ind);
-  const recomendados = RECOMENDADOS.map((r) => ({ ...r, cumplido: recomendadoCumplido(ind, r.clave) }));
+  const recomendados = RECOMENDADOS.map((r) => ({ ...r, cumplido: recomendadoCumplido(ind, r.clave), bloquea: DATOS_PARA_TITULAR.includes(r.clave) }));
+  const paraEnviar = recomendados.filter((r) => r.bloquea);
   return {
     minimo,
     faltaMinimo: minimo ? [] : [
@@ -104,6 +106,9 @@ export function medidor(ind) {
     nRecomendados: recomendados.filter((r) => r.cumplido).length,
     totalRecomendados: recomendados.length,
     faltanRecomendados: recomendados.filter((r) => !r.cumplido).map((r) => r.etiqueta),
+    /** Los que bloquean el envío a revisión (263): cuántos van y cuántos son. */
+    nParaEnviar: paraEnviar.filter((r) => r.cumplido).length,
+    totalParaEnviar: paraEnviar.length,
   };
 }
 

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { idsDeMisCapas, capasAprobadasMias, ESTATUS_APROBADA } from '../src/components/perfiles/capturista/reglasAprobadas.js';
 import { accionesFicha } from '../src/components/perfiles/administradora/reglasFichaIndicador.js';
-import { ETIQUETA_ESTADO } from '../src/lib/sesim/estadosMedicion.js';
+import { ROTULO_ESTADO, ESTADO_UI } from '../src/lib/sesim/datosMedicion.js';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const norm = (p) => p.replace(/\\/g, '/');
@@ -128,7 +128,7 @@ test('A3: el vocabulario es «Devoluciones»: ya no hay «Rechazos y plazos» ni
   const riel = leer('components/perfiles/administradora/AdministradorSidebar.jsx');
   assert.match(riel, /rotulo="Devoluciones"/);
   assert.doesNotMatch(riel, /rotulo="Devoluciones y plazos"/);
-  assert.equal(ETIQUETA_ESTADO.rechazado, 'Devuelta');
+  assert.equal(ROTULO_ESTADO[ESTADO_UI.rechazado], 'Devuelta');
   // En toda la interfaz viva no queda el botón «Rechazar» (las pantallas viejas de bitacora/ ya no se alcanzan desde ningún perfil).
   const vivos = archivos().filter((p) => !p.includes('/components/bitacora/'));
   const conRechazar = vivos.filter((p) => /<[^>]*>\s*(?:<[^>]+\/>\s*)?Rechazar\s*<\/button>/.test(readFileSync(p, 'utf8')));

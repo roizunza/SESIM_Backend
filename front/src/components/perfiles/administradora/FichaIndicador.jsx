@@ -9,7 +9,7 @@ import { leerIndicador } from '../../../lib/sesim/indicadoresEnvio';
 import {
   SECCIONES, UNIDADES_MEDIDA, FRECUENCIAS, TIPOS_META, NIVELES_MIR, TENDENCIAS, ROTULO_ESTADO, ROTULO_CORRESPONDENCIA,
   lleno, medidor, accionesFicha, formularioDe, validarFormulario, cargaGuardar, cargaAprobar, cargaRetirar, cargaBaja, cargaReactivar,
-  vinculosDe, recomendadoCumplido, faltanDatos, comentarioDevolucion, fechaHora,
+  vinculosDe, recomendadoCumplido, faltanDatos, DATOS_PARA_TITULAR, comentarioDevolucion, fechaHora,
 } from './reglasFichaIndicador';
 import ValidacionesUnidad from './ValidacionesUnidad';
 import './FichaIndicador.css';
@@ -32,7 +32,10 @@ function Marca({ ind, c }) {
   const hecho = c.tipo === 'booleano' || c.clave === 'tipo_meta' ? recomendadoCumplido(ind, c.clave) : lleno(ind?.[c.clave]);
   if (hecho) return <span className="fi-marca fi-marca--lleno">lleno</span>;
   if (c.nivel === 1) return <span className="fi-marca fi-marca--req">necesario (uno de dos)</span>;
-  return <span className="fi-marca fi-marca--reco">recomendado</span>;
+  // Desde la 263 cuatro de estos datos bloquean el envío a revisión; solo «Nivel estatal» es opcional.
+  return DATOS_PARA_TITULAR.includes(c.clave)
+    ? <span className="fi-marca fi-marca--req">necesario para enviar</span>
+    : <span className="fi-marca fi-marca--reco">opcional</span>;
 }
 
 function Medidor({ m }) {
@@ -46,12 +49,12 @@ function Medidor({ m }) {
         </div>
       </div>
       <div>
-        <div className="fi-med__tit"><strong>Recomendados · {m.nRecomendados} de {m.totalRecomendados}</strong> <small>(se recomiendan; no bloquean)</small></div>
+        <div className="fi-med__tit"><strong>Datos para enviar a revisión · {m.nParaEnviar} de {m.totalParaEnviar}</strong> <small>(los {m.totalParaEnviar} bloquean el envío; «Nivel estatal» es opcional)</small></div>
         <div className="fi-med__celdas" aria-hidden="true">{m.recomendados.map((r) => <i key={r.clave} className={r.cumplido ? 'on' : ''} />)}</div>
       </div>
       <ul className="fi-med__recos">
         {m.recomendados.map((r) => (
-          <li key={r.clave} className={`fi-reco${r.cumplido ? ' on' : ''}`}>{r.cumplido ? <Check size={12} aria-hidden="true" /> : <Circle size={12} aria-hidden="true" />} {r.etiqueta}</li>
+          <li key={r.clave} className={`fi-reco${r.cumplido ? ' on' : ''}`}>{r.cumplido ? <Check size={12} aria-hidden="true" /> : <Circle size={12} aria-hidden="true" />} {r.etiqueta}{r.bloquea ? '' : ' (opcional)'}</li>
         ))}
       </ul>
     </div>

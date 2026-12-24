@@ -72,9 +72,9 @@ test('H5: la matriz PERMISOS y puede() ya no existen y el encabezado de sesion.j
   for (const p of archivos()) assert.doesNotMatch(readFileSync(p, 'utf8'), /\bpuede\(|\bPERMISOS\b/, p);
 });
 
-test('H6: registrarAcceso se llama una sola vez (al montar AdminMapViewer), no también al aceptar las políticas', () => {
+test('H6: registrarAcceso (registro local de la sesión simulada) ya no se llama desde ningún lado, ni al montar AdminMapViewer ni al aceptar las políticas', () => {
   const llamadas = archivos().filter((p) => /\bregistrarAcceso\(/.test(sinComentarios(readFileSync(p, 'utf8'))) && !p.endsWith('operacion.js'));
-  assert.deepEqual(llamadas.map((p) => p.slice(SRC.length).replaceAll('\\', '/')), ['components/geovisor/AdminMapViewer.jsx']);
+  assert.deepEqual(llamadas.map((p) => p.slice(SRC.length).replaceAll('\\', '/')), []);
   assert.doesNotMatch(leer('pages/Administracion.jsx'), /registrarAcceso/);
 });
 

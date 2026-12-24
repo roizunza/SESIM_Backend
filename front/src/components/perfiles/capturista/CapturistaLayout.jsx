@@ -37,7 +37,7 @@ import '../comun/Comun.css';
 
 /** Guía de primera visita (mismo recorrido con foco que el geovisor). Cada `sel` es una zona real; si no está a la vista el paso se omite. */
 const PASOS_GUIA_TODOS = [
-  { id: 'hacer', sel: '.cap-hacer', titulo: 'Dos cosas que puedes hacer', texto: 'Subir una capa nueva o actualizar una que ya existe. Cada botón dice qué hace.', items: [
+  { id: 'hacer', sel: '.cap-hacer', titulo: 'Dos cosas que puedes hacer', texto: 'Subir una capa nueva o actualizar una que ya existe. Cada botón dice qué hace. Tu trabajo son las capas: las mediciones de los indicadores no pasan por ti, las captura el Administrador.', items: [
     { marca: '1', texto: 'Subir capa: la agregas a un grupo o indicador que ya existe, nunca de la nada.' },
     { marca: '2', texto: 'Actualizar capa: subes la versión nueva y explicas el cambio. Si la capa ya está vigente, tu cambio se manda como propuesta y la administración lo dictamina.' },
     ] },
@@ -50,7 +50,7 @@ const PASOS_GUIA_TODOS = [
     { marca: '3', texto: 'Indicadores: capas ligadas a un indicador; una capa puede ligarse a varios.' }] },
   { id: 'capas', sel: '.cap-capa', titulo: 'Enciende capas y actualízalas', texto: 'Marca la casilla para ver la capa en el mapa; su simbología aparece en la leyenda. El botón ↻ de la derecha abre «Actualizar capa» ya con esa capa elegida.' },
   { id: 'estados', sel: '.cap-estados, .cap-pestanas', titulo: 'Mi mesa de trabajo: los estados', texto: 'Tu trabajo pasa por estos estados. Elige uno para ver qué significa y qué sigue.', items: [
-    { marca: '⮌', texto: 'Devueltas: la administración pidió correcciones; tienes 10 días hábiles para atenderlas.' }, { marca: '✎', texto: 'Sin enviar: borradores; puedes continuarlos y enviarlos a revisión.' }, { marca: '⧗', texto: 'En revisión: solo esperar el dictamen.' }, { marca: '✓', texto: 'Aprobadas: ya forman parte del sistema.' }] },
+    { marca: '⮌', texto: 'Devueltas: la administración pidió correcciones; tienes 10 días hábiles (lunes a viernes, sin los días inhábiles del calendario) para atenderlas.' }, { marca: '✎', texto: 'Sin enviar: borradores; puedes continuarlos y enviarlos a revisión.' }, { marca: '⧗', texto: 'En revisión: solo esperar el dictamen.' }, { marca: '✓', texto: 'Aprobadas: ya forman parte del sistema.' }] },
   { id: 'devueltas', sel: '.cap-ver-todo, .cap-estados', titulo: 'Cuando algo se devuelve', texto: 'En «Devueltas» ves el motivo y los días hábiles que te quedan. Si era una capa nueva, la corriges y la reenvías; si era una actualización de una capa vigente, propones el cambio de nuevo. La capa vigente sigue publicada mientras tanto.' },
   { id: 'herramientas', sel: '.mc-herramientas', titulo: 'Herramientas del mapa', texto: 'En este orden: cambiar entre satélite y mapa claro, acercar, alejar, medir distancias y abrir esta guía.' },
   { id: 'simbologia', sel: '.leyenda-flotante, .mc-leyenda-vacia', titulo: 'Simbología', texto: 'Muestra los colores de lo que tienes en el mapa, incluida la capa que estás subiendo. Puedes arrastrarla y apagar la de una capa o categoría.' },

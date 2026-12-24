@@ -11,7 +11,7 @@ import { textoUmbral } from '../../seguimiento/formatoSeguimiento';
  *   R1  Bitácora de auditoría      (eventos de capas, instrumentos, catálogos y cuentas, con filtros)
  *   R2  Expediente de trazabilidad (recorrido y vínculos de una capa, instrumento o indicador)
  *   R3  Corte del catálogo         (capas, instrumentos e indicadores con su estado, quién y cuándo)
- *   R4  Devoluciones y plazos      (api.fn_reporte_devoluciones, migración 264: capas, instrumentos e indicadores devueltos, a quién y con qué plazo)
+ *   R4  Devoluciones y plazos      (api.fn_reporte_devoluciones, migraciones 264 y 265: capas, instrumentos, indicadores y mediciones devueltos, a quién y con qué plazo)
  *   R5  Estado del seguimiento     (corte de la vista Ejecutiva, con semáforo, leído del servidor al generar)
  */
 export const ALCANCE = 'Lo que puede ver el perfil Auditor (lectura total; la RLS del servidor decide cada tabla)';
@@ -132,7 +132,7 @@ export function reporteR3({ d, sesion }) {
 const TITULO_TIPO_DEV = Object.fromEntries(TIPOS_DEVOLUCION.map((t) => [t.id, t.titulo]));
 const COLUMNAS_R4 = ['Tipo', 'ID', 'Título u objeto', 'Motivo de la devolución', 'Devuelta el', 'Devuelta por', 'Destinatario', 'Fecha límite', 'Días hábiles', 'Estado', 'Estado en la tabla', 'Decisión (quién y cuándo)'];
 
-/** Filtros del R4: { desde, hasta (YYYY-MM-DD, incluyentes; la fecha de la devolución en hora de Ciudad de México), tipo ('' | capa | instrumento | indicador) }. */
+/** Filtros del R4: { desde, hasta (YYYY-MM-DD, incluyentes; la fecha de la devolución en hora de Ciudad de México), tipo ('' | capa | instrumento | indicador | medicion) }. */
 export function textoFiltrosR4(f = {}) {
   return [
     f.desde || f.hasta ? `Fechas de la devolución (hora de Ciudad de México): ${f.desde || 'sin límite'} a ${f.hasta || 'sin límite'}` : 'Fechas de la devolución: sin acotar',
@@ -162,13 +162,13 @@ export function reporteR4({ filas, tope = false, filtros = {}, sesion, leidoEn =
   const sinAnotar = filas.filter(vencidaSinAnotar).length;
   return construirReporte({
     codigo: 'R4', titulo: 'Devoluciones y plazos', generadoPor: quienGenera(sesion), filtros: textoFiltrosR4(filtros), alcance: ALCANCE,
-    origen: 'Función de solo lectura api.fn_reporte_devoluciones (migración 264): dictámenes de devolución de capas, instrumentos e indicadores y su seguimiento',
+    origen: 'Función de solo lectura api.fn_reporte_devoluciones (migraciones 264 y 265): dictámenes de devolución de capas, instrumentos, indicadores y mediciones, y su seguimiento',
     extra: [
       ...(leidoEn ? [['Datos leídos del servidor', fechaHora(leidoEn)]] : []),
       ['Resumen por estado', resumen.length ? resumen.map((r) => `${textoEstado(r.estado)}: ${r.n}`).join(' · ') : 'sin registros'],
       ...(sinAnotar ? [['Vencidas calculadas al consultar', `${sinAnotar} (la tabla de seguimiento aún no las anota como vencidas; la columna «Estado en la tabla» muestra lo que dice hoy)`]] : []),
       ['Cómo se calcula el estado', 'El plazo vencido se calcula al generar el reporte con la fecha de Ciudad de México. Consultar este reporte no modifica ningún registro.'],
-      ['Fuera del reporte', 'Mediciones y los demás dictámenes (no tienen plazo definido).'],
+      ['Fuera del reporte', 'Las validaciones y publicaciones: solo se listan las devoluciones. Las mediciones devueltas antes de la migración 265 salen «Sin seguimiento» (no tienen destinatario ni plazo).'],
     ],
     columnas: COLUMNAS_R4, filas: filas.map(filaR4), topes: tope ? [`devoluciones (${TOPE_FILAS} filas)`] : [],
   });
