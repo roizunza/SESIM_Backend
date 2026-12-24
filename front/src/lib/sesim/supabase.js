@@ -301,9 +301,10 @@ export function crearCliente({
   /**
    * Llamada a una función de escritura del esquema `api` (Ciclo 4): POST /rest/v1/rpc/<nombre>.
    * La función decide por rol y devuelve un mensaje claro (permiso, compuerta, cuatro ojos); aquí se conserva tal cual.
+   * `query` (opcional) agrega parámetros de PostgREST a la dirección, p. ej. `limit=1000&offset=2000` para paginar una función que devuelve filas.
    */
-  const rpc = (nombre, args = {}) =>
-    llamar(`/rest/v1/rpc/${nombre}`, { metodo: 'POST', cuerpo: args, esquema: 'api', mensajeServidor: true });
+  const rpc = (nombre, args = {}, { query = '' } = {}) =>
+    llamar(`/rest/v1/rpc/${nombre}${query ? `?${query}` : ''}`, { metodo: 'POST', cuerpo: args, esquema: 'api', mensajeServidor: true });
 
   /**
    * Lectura vía función del esquema `api` (POST /rest/v1/rpc/<nombre>) CON o SIN sesión, igual que `leer`:

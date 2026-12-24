@@ -1,12 +1,14 @@
 import { construirReporte, fechaHora, TOPE_FILAS } from '../../../lib/sesim/reportes';
 import { TIPOS, ESTADOS } from '../administradora/eventosBitacora';
 import { estadoDe, recorridoDe, vinculosDe } from '../../trazabilidad/datos';
+import { NOMBRE_TIPO as NOMBRE_TIPO_DEV, TIPOS_DEVOLUCION, textoEstado, etiquetaEstado, fechaCalendario, resumenPorEstado, vencidaSinAnotar } from '../../../lib/sesim/reporteDevoluciones';
 
 /**
  * Reportes del Auditor: arman las filas a partir de lo que el front ya lee (solo lectura; no se escribe nada en el servidor).
  *   R1  Bitácora de auditoría      (eventos de capas, instrumentos, catálogos y cuentas, con filtros)
  *   R2  Expediente de trazabilidad (recorrido y vínculos de una capa, instrumento o indicador)
  *   R3  Corte del catálogo         (capas, instrumentos e indicadores con su estado, quién y cuándo)
+ *   R4  Devoluciones y plazos      (api.fn_reporte_devoluciones, migración 264: capas, instrumentos e indicadores devueltos, a quién y con qué plazo)
  */
 export const ALCANCE = 'Lo que puede ver el perfil Auditor (lectura total; la RLS del servidor decide cada tabla)';
 export const quienGenera = (sesion) => `Auditor · ${sesion?.nombre || 'Sin nombre registrado'}`;
@@ -119,5 +121,51 @@ export function reporteR3({ d, sesion }) {
     alcance: ALCANCE, origen: 'Vistas del servidor: capas, instrumentos, indicadores, vínculos y bitácoras',
     extra: [['Corte', 'Estado al momento de generar el reporte (no es una reconstrucción de una fecha pasada)']],
     columnas: COLUMNAS_R3, filas, particion: 0, topes: topesDe(d), fallas: d.fallas ?? [],
+  });
+}
+
+/* ───────── R4 ───────── */
+const TITULO_TIPO_DEV = Object.fromEntries(TIPOS_DEVOLUCION.map((t) => [t.id, t.titulo]));
+const COLUMNAS_R4 = ['Tipo', 'ID', 'Título u objeto', 'Motivo de la devolución', 'Devuelta el', 'Devuelta por', 'Destinatario', 'Fecha límite', 'Días hábiles', 'Estado', 'Estado en la tabla', 'Decisión (quién y cuándo)'];
+
+/** Filtros del R4: { desde, hasta (YYYY-MM-DD, incluyentes; la fecha de la devolución en hora de Ciudad de México), tipo ('' | capa | instrumento | indicador) }. */
+export function textoFiltrosR4(f = {}) {
+  return [
+    f.desde || f.hasta ? `Fechas de la devolución (hora de Ciudad de México): ${f.desde || 'sin límite'} a ${f.hasta || 'sin límite'}` : 'Fechas de la devolución: sin acotar',
+    `Tipo: ${TITULO_TIPO_DEV[f.tipo ?? ''] ?? f.tipo}`,
+  ];
+}
+
+const sinSeguimiento = (f) => f.estado === 'sin_seguimiento';
+const esIndicador = (f) => f.tipo === 'indicador';
+/** Una fila del R4. Lo que no aplica se dice con palabras (no se deja en blanco: un blanco parece un dato perdido). */
+export function filaR4(f) {
+  const noAplica = sinSeguimiento(f) ? 'Sin seguimiento' : esIndicador(f) ? 'No aplica (indicador)' : 'Sin dato';
+  return [
+    NOMBRE_TIPO_DEV[f.tipo] ?? f.tipo, f.objeto_id, f.titulo || '(sin título registrado)', f.motivo ?? '',
+    f.devuelto_en ? fechaHora(new Date(f.devuelto_en)) : '', f.devuelto_por ?? '',
+    f.destinatario || (esIndicador(f) ? 'No aplica (indicador)' : sinSeguimiento(f) ? 'Sin destinatario (sin seguimiento)' : 'Sin dato'),
+    fechaCalendario(f.fecha_limite) || (esIndicador(f) ? 'Sin plazo (indicador)' : sinSeguimiento(f) ? 'Sin plazo (sin seguimiento)' : 'Sin dato'),
+    f.dias_habiles_restantes === null || f.dias_habiles_restantes === undefined ? '—' : String(f.dias_habiles_restantes),
+    etiquetaEstado(f), f.estado_guardado ? textoEstado(f.estado_guardado) : noAplica,
+    [f.decidido_por, f.decidido_en ? fechaHora(new Date(f.decidido_en)) : ''].filter(Boolean).join(' · '),
+  ];
+}
+
+/** @param {{filas:object[], tope:boolean, filtros:object, sesion:object, leidoEn?:Date}} p  (`filas` y `tope` salen de leerDevoluciones) */
+export function reporteR4({ filas, tope = false, filtros = {}, sesion, leidoEn = null }) {
+  const resumen = resumenPorEstado(filas);
+  const sinAnotar = filas.filter(vencidaSinAnotar).length;
+  return construirReporte({
+    codigo: 'R4', titulo: 'Devoluciones y plazos', generadoPor: quienGenera(sesion), filtros: textoFiltrosR4(filtros), alcance: ALCANCE,
+    origen: 'Función de solo lectura api.fn_reporte_devoluciones (migración 264): dictámenes de devolución de capas, instrumentos e indicadores y su seguimiento',
+    extra: [
+      ...(leidoEn ? [['Datos leídos del servidor', fechaHora(leidoEn)]] : []),
+      ['Resumen por estado', resumen.length ? resumen.map((r) => `${textoEstado(r.estado)}: ${r.n}`).join(' · ') : 'sin registros'],
+      ...(sinAnotar ? [['Vencidas calculadas al consultar', `${sinAnotar} (la tabla de seguimiento aún no las anota como vencidas; la columna «Estado en la tabla» muestra lo que dice hoy)`]] : []),
+      ['Cómo se calcula el estado', 'El plazo vencido se calcula al generar el reporte con la fecha de Ciudad de México. Consultar este reporte no modifica ningún registro.'],
+      ['Fuera del reporte', 'Mediciones y los demás dictámenes (no tienen plazo definido).'],
+    ],
+    columnas: COLUMNAS_R4, filas: filas.map(filaR4), topes: tope ? [`devoluciones (${TOPE_FILAS} filas)`] : [],
   });
 }

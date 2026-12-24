@@ -31,3 +31,21 @@
 @media (max-width: 900px) {
   .modal-drawer.dc-flotante.sg-cajon.rp-cajon { height: calc(100dvh - 124px); max-height: calc(100dvh - 124px); }
 }
+/* R4 «Devoluciones y plazos»: nota, resumen por estado y vista previa. Los tonos --sv-e1..e5 ya existen en SeguimientoVidrio.css; el estado se dice con texto, el color solo acompaña. */
+.rp-nota { margin: 0; font-size: .76rem; line-height: 1.4; color: var(--sv-tinta3); }
+.rp-resumen { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.rp-est { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--rp-tono, var(--sv-borde)); font-size: .76rem; font-weight: 600; line-height: 1.35; color: var(--sv-tinta); background: color-mix(in srgb, var(--rp-tono, var(--sv-tinta)) 14%, transparent); }
+.rp-est__punto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rp-tono, var(--sv-tinta2)); }
+.rp-est--e1 { --rp-tono: var(--sv-e1); }
+.rp-est--e2 { --rp-tono: var(--sv-e2); }
+.rp-est--e3 { --rp-tono: var(--sv-e3); }
+.rp-est--e4 { --rp-tono: var(--sv-e4); }
+.rp-est--e5 { --rp-tono: var(--sv-e5); }
+.rp-prev { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rp-prev__fila { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--sv-borde); background: var(--sv-tarjeta); min-width: 0; }
+.rp-prev__fila p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rp-prev__tit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rp-prev__id { font: 600 .76rem/1.3 var(--font-mono, ui-monospace, Menlo, monospace); color: var(--sv-tinta2); }
+.rp-prev__nombre { font-size: .84rem; font-weight: 700; line-height: 1.3; color: var(--sv-tinta); }
+.rp-prev__motivo { font-size: .8rem; line-height: 1.4; color: var(--sv-tinta2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rp-prev__meta { font-size: .76rem; line-height: 1.6; color: var(--sv-tinta2); }

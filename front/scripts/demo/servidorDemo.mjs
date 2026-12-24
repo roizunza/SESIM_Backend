@@ -20,7 +20,15 @@ const ahoraIso = () => new Date().toISOString();
 /** Como `btrim(x, E' \t\r\n')` de la base: vacío = null. */
 const recortar = (x) => String(x ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '') || null;
 
-export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secreto = crypto.randomBytes(24).toString('hex') } = {}) {
+/** Hoy y el día de un instante en la zona de la base (core.hoy_mx): America/Mexico_City, como 'YYYY-MM-DD'. */
+const diaMx = (instante) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(instante);
+const sumarDia = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+/**
+ * `maxFilas`: lo más que entrega una consulta por llamada (como el max-rows de PostgREST; 1000 es el valor por omisión de Supabase).
+ * Solo lo aplican las funciones que devuelven listas largas y se piden por páginas (hoy, fn_reporte_devoluciones).
+ */
+export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secreto = crypto.randomBytes(24).toString('hex'), maxFilas = 1000 } = {}) {
   const firmar = (p) => {
     const c = `${b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64u(JSON.stringify(p))}`;
     return `${c}.${crypto.createHmac('sha256', secreto).update(c).digest('base64url')}`;
@@ -45,6 +53,12 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
   // Bloque 2 (migración 263): envío de indicadores a revisión (api.indicador_envio) y devoluciones con nota (core.dictamen, objeto_tipo 'indicador').
   const envios = new Map(); // id_indicador -> { en, por }
   const dictamenesIndicador = [];
+  // Bloque 2 (migración 264): devoluciones de capas e instrumentos con su seguimiento, tal como las junta api.fn_reporte_devoluciones.
+  // La demostración no tiene el flujo de dictamen de capas e instrumentos, así que se siembran con `sembrarDevoluciones` (pruebas y demo).
+  const devolucionesSembradas = [];
+  const esHabil = (iso) => { const d = new Date(`${iso}T00:00:00Z`).getUTCDay(); return d >= 1 && d <= 5 && !diasInhabiles.some((x) => x.fecha === iso); };
+  /** Días hábiles desde `desde` (sin contarlo) hasta `hasta` (contándolo): core.dias_habiles_entre. */
+  const habilesEntre = (desde, hasta) => { let n = 0; for (let f = sumarDia(desde, 1); f <= hasta; f = sumarDia(f, 1)) if (esHabil(f)) n += 1; return n; };
   const registrarOperacion = (yo, capa, operacion) => bitacoraOperativa.unshift({
     id: crypto.randomUUID(), recurso_id: capa.id, codigo_usuario: yo.id.slice(0, 8), actor_nombre: yo.nombre, rol: yo.rol,
     titulo: capa.titulo ?? capa.id, tipo: 'capa', operacion, estatus: capa.estatus, creado_en: ahoraIso(),
@@ -141,6 +155,33 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       const d = dictamenes.find((x) => x.id_dictamen === p_id_dictamen);
       if (d) d.estado = 'pendiente';
       return { cuerpo: { ok: !!d } };
+    },
+    /* ---- Bloque 2 (migración 264): reporte R4 del Auditor. Solo lectura; «vencida» se calcula al vuelo, sin anotar nada. ---- */
+    fn_reporte_devoluciones: ({ p_desde = null, p_hasta = null, p_tipo = null }, yo) => {
+      if (yo.rol !== 'auditor') return ERROR_ROL('consultar el reporte de devoluciones (reporte del Auditor)');
+      const tipo = recortar(p_tipo);
+      if (tipo && !['capa', 'instrumento', 'indicador'].includes(tipo)) return { status: 400, cuerpo: { code: '22023', message: `El tipo "${tipo}" no es valido: use capa, instrumento o indicador.` } };
+      if (p_desde && p_hasta && p_desde > p_hasta) return { status: 400, cuerpo: { code: '22023', message: 'La fecha inicial es posterior a la final.' } };
+      const hoy = diaMx(new Date());
+      const deCapaOInstrumento = devolucionesSembradas.map((d) => {
+        const corre = ['pendiente', 'retomada'].includes(d.estado_guardado);
+        const estado = !d.estado_guardado ? 'sin_seguimiento' : corre && d.fecha_limite < hoy ? 'vencida' : d.estado_guardado;
+        return {
+          id_dictamen: d.id_dictamen, tipo: d.tipo, objeto_id: d.objeto_id, titulo: d.titulo ?? null, motivo: d.motivo, devuelto_en: d.devuelto_en, devuelto_por: d.devuelto_por ?? null,
+          id_destinatario: d.id_destinatario ?? null, destinatario: d.destinatario ?? null, fecha_limite: d.fecha_limite ?? null,
+          dias_habiles_restantes: corre && d.fecha_limite >= hoy ? habilesEntre(hoy, d.fecha_limite) : null,
+          estado, estado_guardado: d.estado_guardado ?? null, decidido_en: d.decidido_en ?? null, decidido_por: d.decidido_por ?? null,
+        };
+      });
+      const deIndicador = dictamenesIndicador.filter((d) => d.decision === 'rechazar').map((d) => ({
+        id_dictamen: d.id, tipo: 'indicador', objeto_id: d.objeto_id, titulo: (catalogo.indicador ?? []).find((x) => x.id === d.objeto_id)?.nombre ?? null, motivo: d.comentario, devuelto_en: d.fecha,
+        devuelto_por: porId(d.id_usuario)?.[1].nombre ?? null, id_destinatario: null, destinatario: null, fecha_limite: null, dias_habiles_restantes: null,
+        estado: 'sin_plazo', estado_guardado: null, decidido_en: null, decidido_por: null,
+      }));
+      const filas = [...deCapaOInstrumento, ...deIndicador]
+        .filter((f) => (!tipo || f.tipo === tipo) && (!p_desde || diaMx(new Date(f.devuelto_en)) >= p_desde) && (!p_hasta || diaMx(new Date(f.devuelto_en)) <= p_hasta))
+        .sort((a, b) => (a.devuelto_en < b.devuelto_en ? 1 : a.devuelto_en > b.devuelto_en ? -1 : a.tipo.localeCompare(b.tipo) || a.objeto_id.localeCompare(b.objeto_id) || a.id_dictamen.localeCompare(b.id_dictamen)));
+      return { cuerpo: filas, paginar: true };
     },
     fn_guardar_dia_inhabil: ({ p_fecha, p_descripcion }, yo) => {
       if (!['administrador', 'administrador_titular'].includes(yo.rol)) return ERROR_ROL('registrar días inhábiles');
@@ -375,6 +416,12 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
       const fn = funciones[nombre.slice(4)];
       if (!fn) return json(404, { code: 'PGRST202', message: `La función ${nombre.slice(4)} no está disponible en la demostración.` });
       const r = fn(cuerpo ?? {}, yo);
+      if (r.paginar && Array.isArray(r.cuerpo)) {
+        // limit/offset como PostgREST, y nunca más de `maxFilas` por llamada (max-rows).
+        const desde = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+        const pedido = url.searchParams.has('limit') ? Math.max(0, Number(url.searchParams.get('limit'))) : Infinity;
+        return json(r.status ?? 200, r.cuerpo.slice(desde, desde + Math.min(pedido, maxFilas)));
+      }
       return json(r.status ?? 200, r.cuerpo);
     }
 
@@ -425,7 +472,9 @@ export function crearServidorDemo({ anonKey, datos = {}, expiraEn = 3600, secret
     return json(404, { code: 'PGRST205', message: `No existe la tabla api.${nombre}.` });
   }
 
-  return { manejar, agregar, usuarios, refresh, bitacora };
+  /** Siembra devoluciones de capas o instrumentos (pruebas y demostración). Cada fila: { tipo, objeto_id, titulo, motivo, devuelto_en, devuelto_por, id_destinatario, destinatario, fecha_limite, estado_guardado, decidido_en, decidido_por }; sin `estado_guardado` = sin fila de seguimiento. */
+  const sembrarDevoluciones = (filas) => { for (const f of filas) devolucionesSembradas.push({ id_dictamen: crypto.randomUUID(), ...f }); return devolucionesSembradas.length; };
+  return { manejar, agregar, usuarios, refresh, bitacora, sembrarDevoluciones, devolucionesSembradas };
 }
 
 /**

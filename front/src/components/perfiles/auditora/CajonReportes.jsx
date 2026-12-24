@@ -3,7 +3,8 @@ import { X, Info, FileDown, Route, Loader2, RefreshCw } from 'lucide-react';
 import { cargarEventosAuditoria, TIPOS, ESTADOS } from '../administradora/eventosBitacora';
 import { cargarTrazabilidad } from '../../trazabilidad/datos';
 import { descargarReporte } from '../../../lib/sesim/reportes';
-import { filtrarEventos, reporteR1, reporteR3 } from './reportesAuditor';
+import { leerDevoluciones, TIPOS_DEVOLUCION, ESTADO_DEVOLUCION, NOMBRE_TIPO, resumenPorEstado, vencidaSinAnotar, etiquetaEstado, fechaCalendario } from '../../../lib/sesim/reporteDevoluciones';
+import { filtrarEventos, reporteR1, reporteR3, reporteR4 } from './reportesAuditor';
 import '../../seguimiento/Seguimiento.css';
 import '../administradora/VisorCampos.css';
 import '../../seguimiento/SeguimientoVidrio.css';
@@ -12,11 +13,13 @@ import './Reportes.css';
 /**
  * Cajón «Reportes» del Auditor. Solo lectura: arma el archivo con lo que el servidor ya entrega y lo descarga en el navegador;
  * no escribe nada (no hay registro de descargas por ahora). Cada archivo lleva cabecera, aviso de tope/0 registros y huella SHA-256.
- *   R1 Bitácora de auditoría (con filtros) · R2 Expediente (se pide desde Trazabilidad) · R3 Corte del catálogo · R4 y R5 en la siguiente entrega.
+ *   R1 Bitácora de auditoría (con filtros) · R2 Expediente (se pide desde Trazabilidad) · R3 Corte del catálogo · R4 Devoluciones y plazos (con filtros; lo lee api.fn_reporte_devoluciones) · R5 en la siguiente entrega.
  */
 const PERFILES = ['Capturista', 'Administrador', 'Administrador Titular'];
 const FORMATOS = { pdf: 'PDF', xlsx: 'XLSX', csv: 'CSV' };
 const fmtN = (n) => n.toLocaleString('es-MX');
+/** Cuántas devoluciones se enseñan en pantalla como vista previa; el archivo lleva todas. */
+const VISTA_PREVIA = 5;
 
 function Tarjeta({ n, titulo, texto, chips, off = false, children }) {
   return (
@@ -33,6 +36,9 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
   const raiz = useRef(null);
   const [carga, setCarga] = useState({ estado: 'cargando', datos: null, leidoEn: null, error: '' });
   const [filtros, setFiltros] = useState({ desde: '', hasta: '', tipo: 'todo', perfil: '', estado: '' });
+  const [filtros4, setFiltros4] = useState({ desde: '', hasta: '', tipo: '' });
+  const [dev, setDev] = useState({ estado: 'cargando', datos: null, leidoEn: null, error: '' });
+  const lectura4 = useRef(0);
   const [trabajando, setTrabajando] = useState('');
   const [resultado, setResultado] = useState(null);
   const [error, setError] = useState('');
@@ -44,6 +50,17 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
       .catch((e) => setCarga((c) => ({ ...c, estado: 'error', error: e.message })));
   }, []);
   useEffect(() => { leer(); }, [leer]);
+
+  const fechas4Mal = !!filtros4.desde && !!filtros4.hasta && filtros4.desde > filtros4.hasta;
+  const leer4 = useCallback(() => {
+    if (fechas4Mal) return;
+    const turno = (lectura4.current += 1); // si cambian los filtros mientras se lee, la respuesta vieja se descarta
+    setDev((d) => ({ ...d, estado: 'cargando', error: '' }));
+    leerDevoluciones(filtros4)
+      .then((datos) => { if (turno === lectura4.current) setDev({ estado: 'listo', datos, leidoEn: new Date(), error: '' }); })
+      .catch((e) => { if (turno === lectura4.current) setDev({ estado: 'error', datos: null, leidoEn: null, error: e.message }); });
+  }, [filtros4, fechas4Mal]);
+  useEffect(() => { leer4(); }, [leer4]);
   useEffect(() => { raiz.current?.focus(); }, []);
   useEffect(() => {
     const alTeclear = (e) => {
@@ -55,17 +72,23 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
   }, [onCerrar]);
 
   const cambiar = (k) => (e) => { setFiltros((f) => ({ ...f, [k]: e.target.value })); setResultado(null); };
+  const cambiar4 = (k) => (e) => { setFiltros4((f) => ({ ...f, [k]: e.target.value })); setResultado(null); };
   const datos = carga.datos;
   const salen = useMemo(() => (datos ? filtrarEventos(datos.eventos, filtros).length : null), [datos, filtros]);
   const fechasMal = filtros.desde && filtros.hasta && filtros.desde > filtros.hasta;
   const hayTope = (datos?.topes?.length ?? 0) > 0;
   const hayFallas = (datos?.fallas?.length ?? 0) > 0;
 
+  const filas4 = dev.datos?.filas ?? [];
+  const resumen4 = useMemo(() => resumenPorEstado(filas4), [filas4]);
+  const sinAnotar4 = useMemo(() => filas4.filter(vencidaSinAnotar).length, [filas4]);
+
   const generar = async (codigo, formato) => {
     setError(''); setResultado(null); setTrabajando(`${codigo}-${formato}`);
     try {
       let rep;
       if (codigo === 'R1') rep = await reporteR1({ eventos: datos.eventos, filtros, topes: datos.topes, fallas: datos.fallas, sesion, leidoEn: carga.leidoEn });
+      else if (codigo === 'R4') rep = await reporteR4({ filas: filas4, tope: !!dev.datos?.tope, filtros: filtros4, sesion, leidoEn: dev.leidoEn });
       else {
         const d = await cargarTrazabilidad();
         rep = await reporteR3({ d, sesion });
@@ -77,6 +100,7 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
     } finally { setTrabajando(''); }
   };
   const listo = carga.estado === 'listo' && !fechasMal;
+  const listo4 = dev.estado === 'listo' && !fechas4Mal;
   const Boton = ({ codigo, formato, pri = false, deshabilitado = false }) => (
     <button type="button" className={`rp-btn${pri ? ' rp-btn--pri' : ''}`} disabled={deshabilitado || !!trabajando} onClick={() => generar(codigo, formato)} aria-label={`Descargar ${codigo} en ${FORMATOS[formato]}`}>
       {trabajando === `${codigo}-${formato}` ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <FileDown size={15} aria-hidden="true" />} {FORMATOS[formato]}
@@ -138,7 +162,65 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
           <div className="rp-formatos"><Boton codigo="R3" formato="xlsx" pri /><Boton codigo="R3" formato="csv" /></div>
         </Tarjeta>
 
-        <Tarjeta n="R4" titulo="Devoluciones y plazos" texto="Lo devuelto, a quién, motivo y días hábiles." chips={['CSV', 'PDF']} off />
+        <Tarjeta n="R4" titulo="Devoluciones y plazos" texto="Capas, instrumentos e indicadores devueltos: motivo, quién devolvió, a quién, fecha límite, días hábiles restantes y estado. Las mediciones no entran." chips={['PDF', 'XLSX', 'CSV']}>
+          <div className="rp-form">
+            <label>Desde<span className="rp-campo"><input type="date" value={filtros4.desde} onChange={cambiar4('desde')} aria-label="Desde (devoluciones)" /></span></label>
+            <label>Hasta<span className="rp-campo"><input type="date" value={filtros4.hasta} onChange={cambiar4('hasta')} aria-label="Hasta (devoluciones)" /></span></label>
+            <label className="rp-ancho">Tipo<span className="rp-campo"><select value={filtros4.tipo} onChange={cambiar4('tipo')} aria-label="Tipo (devoluciones)">
+              {TIPOS_DEVOLUCION.map((t) => <option key={t.id} value={t.id}>{t.titulo}</option>)}
+            </select></span></label>
+          </div>
+          <p className="rp-nota">Las fechas son las de la devolución, en hora de Ciudad de México, ambas incluidas.</p>
+          <div className="rp-cuenta" role="status" data-testid="rp-r4-cuenta">
+            <Info size={15} aria-hidden="true" />
+            <span>
+              {dev.estado === 'cargando' && !fechas4Mal && 'Leyendo las devoluciones del servidor…'}
+              {dev.estado === 'error' && `No se pudieron leer las devoluciones: ${dev.error}`}
+              {fechas4Mal && 'La fecha «Desde» es posterior a «Hasta».'}
+              {listo4 && filas4.length === 0 && <>Con estos filtros saldrán <b>0 registros</b>. El archivo se genera igual y lo dice.</>}
+              {listo4 && filas4.length > 0 && <>Con estos filtros saldrán <b>{fmtN(filas4.length)} {filas4.length === 1 ? 'registro' : 'registros'}</b>{dev.datos.tope ? ' (tope)' : ''}.</>}
+            </span>
+          </div>
+          {listo4 && dev.datos.tope && <div className="rp-aviso" role="status" data-testid="rp-r4-tope"><Info size={15} aria-hidden="true" /><span><b>Tope de filas.</b> Un archivo reúne como máximo {fmtN(filas4.length)} devoluciones y hay más con estos filtros. El archivo llevará este mismo aviso; acota las fechas o el tipo para ver el resto.</span></div>}
+          {listo4 && resumen4.length > 0 && (
+            <ul className="rp-resumen" aria-label="Devoluciones por estado" data-testid="rp-r4-resumen">
+              {resumen4.map((r) => (
+                <li key={r.estado} className={`rp-est rp-est--${ESTADO_DEVOLUCION[r.estado]?.tono ?? 'e4'}`} title={ESTADO_DEVOLUCION[r.estado]?.nota}>
+                  <span className="rp-est__punto" aria-hidden="true" />{ESTADO_DEVOLUCION[r.estado]?.texto ?? r.estado}: <b>{fmtN(r.n)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+          {listo4 && sinAnotar4 > 0 && <p className="rp-nota" data-testid="rp-r4-sin-anotar">{fmtN(sinAnotar4)} {sinAnotar4 === 1 ? 'devolución está vencida' : 'devoluciones están vencidas'} por la fecha de hoy, pero la tabla de seguimiento aún las guarda como pendientes; el archivo lo indica en «Estado en la tabla». Consultar este reporte no modifica nada.</p>}
+          {listo4 && filas4.length > 0 && (
+            <>
+              <ul className="rp-prev" aria-label="Vista previa de las devoluciones" data-testid="rp-r4-prev">
+                {filas4.slice(0, VISTA_PREVIA).map((f) => (
+                  <li key={f.id_dictamen} className="rp-prev__fila">
+                    <p className="rp-prev__tit"><span className="rp-chip">{NOMBRE_TIPO[f.tipo] ?? f.tipo}</span><span className="rp-prev__id">{f.objeto_id}</span></p>
+                    <p className="rp-prev__nombre">{f.titulo || '(sin título registrado)'}</p>
+                    <p className="rp-prev__motivo">{f.motivo}</p>
+                    <p className="rp-prev__meta"><span className={`rp-est rp-est--${ESTADO_DEVOLUCION[f.estado]?.tono ?? 'e4'}`}><span className="rp-est__punto" aria-hidden="true" />{etiquetaEstado(f)}</span></p>
+                    <p className="rp-prev__meta">
+                      Devolvió {f.devuelto_por || 'sin dato'}
+                      {f.tipo === 'indicador' ? ' · sin destinatario ni plazo (indicador)'
+                        : f.estado === 'sin_seguimiento' ? ' · sin destinatario ni plazo (sin seguimiento)'
+                          : <> a {f.destinatario || 'sin dato'} · límite {fechaCalendario(f.fecha_limite) || 'sin dato'}{f.dias_habiles_restantes !== null && f.dias_habiles_restantes !== undefined ? ` · ${f.dias_habiles_restantes} ${f.dias_habiles_restantes === 1 ? 'día hábil' : 'días hábiles'}` : ''}</>}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {filas4.length > VISTA_PREVIA && <p className="rp-nota">Vista previa de {VISTA_PREVIA}; el archivo lleva las {fmtN(filas4.length)}.</p>}
+            </>
+          )}
+          <div className="rp-formatos">
+            <Boton codigo="R4" formato="pdf" pri deshabilitado={!listo4} />
+            <Boton codigo="R4" formato="xlsx" deshabilitado={!listo4} />
+            <Boton codigo="R4" formato="csv" deshabilitado={!listo4} />
+            <button type="button" className="rp-btn" onClick={leer4} disabled={dev.estado === 'cargando' || fechas4Mal} title="Volver a leer las devoluciones del servidor"><RefreshCw size={15} aria-hidden="true" /> Releer</button>
+          </div>
+          {dev.leidoEn && <p className="rp-estado">Datos leídos del servidor a las {dev.leidoEn.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</p>}
+        </Tarjeta>
         <Tarjeta n="R5" titulo="Estado del seguimiento" texto="La vista Ejecutiva de lo publicado, a una fecha." chips={['PDF']} off />
 
         {resultado && (
