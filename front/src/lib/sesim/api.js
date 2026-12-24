@@ -142,19 +142,21 @@ export async function capasVivas() {
   return filas.map((f) => adaptarCapa(f, porCapa.get(f.id) ?? []));
 }
 
+/** Lee una tabla del servidor en este momento, sin pasar por la memoria (la usa `tabla`, que la memoiza, y `tablasVivas`). */
+function leerTablaViva(nombre) {
+  if (nombre === 'capa') return capasVivas();
+  if (!(nombre in TABLAS_API)) return Promise.reject(new Error(`Tabla desconocida: ${nombre}`));
+  let promesa = cliente.leer(nombre, { query: ['select=*', TABLAS_API[nombre]].filter(Boolean).join('&') });
+  if (nombre in ADAPTADORES) promesa = promesa.then((filas) => filas.map(ADAPTADORES[nombre]));
+  if (TABLAS_COMPLEMENTARIAS.has(nombre)) promesa = promesa.catch(() => []);
+  return promesa;
+}
+
 /** Lee una tabla completa (memoizada hasta que cambie la sesión). */
 export function tabla(nombre) {
   if (!cache.has(nombre)) {
     if (nombre !== 'capa' && !(nombre in TABLAS_API)) return Promise.reject(new Error(`Tabla desconocida: ${nombre}`));
-    let promesa;
-    if (nombre === 'capa') {
-      promesa = capasVivas();
-    } else {
-      promesa = cliente.leer(nombre, { query: ['select=*', TABLAS_API[nombre]].filter(Boolean).join('&') });
-      if (nombre in ADAPTADORES) promesa = promesa.then((filas) => filas.map(ADAPTADORES[nombre]));
-      if (TABLAS_COMPLEMENTARIAS.has(nombre)) promesa = promesa.catch(() => []);
-    }
-    cache.set(nombre, promesa.catch((err) => {
+    cache.set(nombre, leerTablaViva(nombre).catch((err) => {
       cache.delete(nombre); // permite reintentar
       throw err;
     }));
@@ -175,6 +177,15 @@ export function urlPdfInstrumento(doc) {
 /** Lee varias tablas a la vez → objeto { nombre: filas }. */
 export async function tablas(nombres) {
   const filas = await Promise.all(nombres.map(tabla));
+  return Object.fromEntries(nombres.map((n, i) => [n, filas[i]]));
+}
+
+/**
+ * Lo mismo que `tablas`, pero leído del servidor en este momento: no usa ni llena la memoria.
+ * Es para los reportes que son un corte «al generar» (R5): no pueden salir con lo que se leyó hace horas.
+ */
+export async function tablasVivas(nombres) {
+  const filas = await Promise.all(nombres.map(leerTablaViva));
   return Object.fromEntries(nombres.map((n, i) => [n, filas[i]]));
 }
 

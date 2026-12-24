@@ -49,3 +49,8 @@
 .rp-prev__nombre { font-size: .84rem; font-weight: 700; line-height: 1.3; color: var(--sv-tinta); }
 .rp-prev__motivo { font-size: .8rem; line-height: 1.4; color: var(--sv-tinta2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rp-prev__meta { font-size: .76rem; line-height: 1.6; color: var(--sv-tinta2); }
+/* R5 «Estado del seguimiento»: los grupos de la vista Ejecutiva usan los colores del semáforo sobre fondo oscuro (--sem-osc-*, vía .sv-fam-*); la palabra y el ícono siempre acompañan al color. */
+.rp-est.sv-fam-en-meta, .rp-est.sv-fam-atencion, .rp-est.sv-fam-rezago, .rp-est.sv-fam-comparativo, .rp-est.sv-fam-pendiente, .rp-est.sv-fam-neutro { --rp-tono: var(--c); }
+.rp-est svg { flex: none; color: var(--rp-tono, currentColor); }
+.rp-casilla { display: flex; align-items: flex-start; gap: 8px; font-size: .8rem; line-height: 1.4; color: var(--sv-tinta2); cursor: pointer; }
+.rp-casilla input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--sv-acento); }

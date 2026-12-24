@@ -2,6 +2,9 @@ import { construirReporte, fechaHora, TOPE_FILAS } from '../../../lib/sesim/repo
 import { TIPOS, ESTADOS } from '../administradora/eventosBitacora';
 import { estadoDe, recorridoDe, vinculosDe } from '../../trazabilidad/datos';
 import { NOMBRE_TIPO as NOMBRE_TIPO_DEV, TIPOS_DEVOLUCION, textoEstado, etiquetaEstado, fechaCalendario, resumenPorEstado, vencidaSinAnotar } from '../../../lib/sesim/reporteDevoluciones';
+import { TABLAS_SEGUIMIENTO } from '../../../lib/sesim/reporteSeguimiento';
+import { ETIQUETA_FALTA } from '../../../lib/sesim/lecturaSemaforo';
+import { textoUmbral } from '../../seguimiento/formatoSeguimiento';
 
 /**
  * Reportes del Auditor: arman las filas a partir de lo que el front ya lee (solo lectura; no se escribe nada en el servidor).
@@ -9,6 +12,7 @@ import { NOMBRE_TIPO as NOMBRE_TIPO_DEV, TIPOS_DEVOLUCION, textoEstado, etiqueta
  *   R2  Expediente de trazabilidad (recorrido y vínculos de una capa, instrumento o indicador)
  *   R3  Corte del catálogo         (capas, instrumentos e indicadores con su estado, quién y cuándo)
  *   R4  Devoluciones y plazos      (api.fn_reporte_devoluciones, migración 264: capas, instrumentos e indicadores devueltos, a quién y con qué plazo)
+ *   R5  Estado del seguimiento     (corte de la vista Ejecutiva, con semáforo, leído del servidor al generar)
  */
 export const ALCANCE = 'Lo que puede ver el perfil Auditor (lectura total; la RLS del servidor decide cada tabla)';
 export const quienGenera = (sesion) => `Auditor · ${sesion?.nombre || 'Sin nombre registrado'}`;
@@ -167,5 +171,76 @@ export function reporteR4({ filas, tope = false, filtros = {}, sesion, leidoEn =
       ['Fuera del reporte', 'Mediciones y los demás dictámenes (no tienen plazo definido).'],
     ],
     columnas: COLUMNAS_R4, filas: filas.map(filaR4), topes: tope ? [`devoluciones (${TOPE_FILAS} filas)`] : [],
+  });
+}
+
+/* ───────── R5 ───────── */
+// Columnas que imprime el PDF (la tabla de 15 columnas no cabe legible en una hoja): territorio, ID, indicador, estado, valor, unidad, avance, línea base y meta.
+const PDF_COLUMNAS_R5 = [1, 3, 4, 7, 9, 10, 11, 12, 13];
+const COLUMNAS_R5 = ['Nivel', 'Territorio', 'Estrategia', 'ID', 'Indicador', 'Cómo se lee', 'Grupo', 'Estado', 'Periodo', 'Valor', 'Unidad', 'Avance (%)', 'Línea base', 'Meta', 'Lectura'];
+const SIN_MEDICION = 'Sin medición'; // el servidor no tiene medición publicada para ese indicador y territorio (la cabecera lo explica)
+/** Número como texto, sin ceros de más y sin separador de miles (el archivo se lee en una hoja de cálculo). */
+const num = (v) => String(Math.round(Number(v) * 10000) / 10000);
+const pct = (v) => String(Math.round(Number(v) * 10) / 10);
+
+/** Texto de una línea de «Lectura»: lo que dice el motor, el aviso del territorio, lo que falta en la ficha y el umbral que dio el color. */
+function lecturaR5(f) {
+  const falta = f.nivel === 'Estado' && f.falta.length ? `Pendiente en la ficha: ${f.falta.map((k) => (ETIQUETA_FALTA[k] ?? k).toLowerCase()).join(' · ')}.` : '';
+  return [f.texto, f.aviso, f.nivel === 'Estado' ? f.avisos.join(' ') : '', falta, f.conSemaforo ? `Umbral: ${textoUmbral(f.umbral)}.` : ''].filter(Boolean).join(' ');
+}
+
+/** Una fila del R5 (lectura de un indicador en el Estado o en un municipio). Lo que no existe se dice con palabras, no con blancos ni con ceros. */
+export function filaR5(f) {
+  const valor = f.valor === null ? SIN_MEDICION : f.estado === 'incompleto' ? `${num(f.valor)} (suma parcial)` : num(f.valor);
+  return [
+    f.nivel, f.territorio, f.estrategias.length ? f.estrategias.map((n) => `E${n}`).join(', ') : 'Sin estrategia',
+    f.id, f.nombre, f.comoSeLee, f.rotuloGrupo, f.rotulo,
+    f.periodo ?? SIN_MEDICION, valor, f.unidad ?? 'Sin unidad',
+    f.avance === null ? '—' : pct(f.avance),
+    f.lineaBase ? `${num(f.lineaBase.valor)}${f.lineaBase.anio ? ` (${f.lineaBase.anio})` : ''}` : 'Sin línea base',
+    f.meta === null ? 'Sin meta numérica' : num(f.meta),
+    lecturaR5(f),
+  ];
+}
+
+export function textoFiltrosR5(corte) {
+  return [
+    `Estrategia: ${corte.eje ? `${corte.eje.numero_eje}. ${corte.eje.nombre}` : 'todas'}`,
+    `Lectura por municipio: ${corte.conMunicipios ? 'incluida' : 'no incluida (solo la lectura del Estado)'}`,
+  ];
+}
+
+/**
+ * @param {{corte:object, sesion:object, leidoEn?:Date}} p  (`corte` sale de corteSeguimiento; su `ahora` es el momento del corte)
+ */
+export async function reporteR5({ corte, sesion, leidoEn = null }) {
+  // Con más filas que el tope se conservan todas las del Estado y se recortan las municipales; nunca en silencio.
+  let filas = corte.filas;
+  const tope = filas.length > TOPE_FILAS;
+  if (tope) {
+    let lugar = TOPE_FILAS - filas.filter((f) => f.nivel === 'Estado').length;
+    filas = filas.filter((f) => f.nivel === 'Estado' || (lugar-- > 0));
+  }
+  const resumen = corte.resumen.length ? corte.resumen.map((r) => `${r.rotulo}: ${r.n}`).join(' · ') : 'sin indicadores';
+  const c = corte.conteo;
+  return construirReporte({
+    codigo: 'R5', titulo: 'Estado del seguimiento', generadoPor: quienGenera(sesion), ahora: corte.ahora, filtros: textoFiltrosR5(corte),
+    alcance: 'Indicadores del catálogo que puede ver el perfil Auditor y mediciones publicadas al público (estado vigente_publico). Reporte interno: muestra el semáforo.',
+    origen: `Tablas del servidor leídas al generar (${TABLAS_SEGUIMIENTO.join(', ')}) y el mismo motor de lectura de la vista Ejecutiva; no se calcula nada aparte`,
+    extra: [
+      ['Corte', `Al momento de generar el reporte (${fechaHora(corte.ahora)}); no reconstruye una fecha pasada`],
+      ...(leidoEn ? [['Datos leídos del servidor', fechaHora(leidoEn)]] : []),
+      ['Indicadores en el reporte', `${c.total} · ${corte.aprobados} aprobados por el Titular · ${corte.conMedicion} con medición publicada · ${corte.conColor} con color hoy (${c.conSemaforo} con semáforo: En meta, Atención o Rezago)`],
+      ['Resumen por estado', `${resumen} (cada indicador cuenta una vez, con la lectura del Estado)`],
+      ['Mediciones publicadas', corte.sinMediciones
+        ? 'Ninguna: el servidor no tiene mediciones publicadas. Ningún indicador tiene valor ni semáforo y el reporte no calcula ni rellena ninguna cifra.'
+        : `${corte.nMediciones} · último periodo con dato: ${corte.ultimoPeriodo ?? 'sin dato'} · municipios con dato: ${corte.municipiosConDato} de ${corte.totalMunicipios}`],
+      ['Qué falta para encender el semáforo (todo el catálogo)', corte.pasos.map((p) => `${p.etiqueta}: ${p.n}`).join(' · ')],
+      ['Umbrales vigentes al', `${corte.fechaUmbral} (fecha UTC; la misma regla que usa la vista Ejecutiva)`],
+      ['Cómo se lee', 'Razón: color por municipio; el Estado se lee «Por municipio», sin color. Conteo: color solo en el Estado, sobre la suma de los municipios. Estatal: valor de la unidad 04. Sin clasificar: nunca colorea.'],
+      ['Filas por municipio', corte.conMunicipios ? `${corte.nFilasMunicipio} (solo municipios con lectura propia; los indicadores estatales no tienen)` : 'No incluidas'],
+      ['Fuera del reporte', `Mediciones no publicadas (borrador o en revisión) y mediciones de localidad${corte.medicionesDeLocalidad ? ` (${corte.medicionesDeLocalidad} leídas; no cuentan para el semáforo, regla pendiente)` : ' (regla pendiente)'}.`],
+    ],
+    columnas: COLUMNAS_R5, filas: filas.map(filaR5), particion: 0, pdfColumnas: PDF_COLUMNAS_R5, topes: tope ? [`filas del reporte (${TOPE_FILAS}; se recortó la lectura por municipio)`] : [],
   });
 }

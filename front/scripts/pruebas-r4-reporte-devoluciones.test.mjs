@@ -309,7 +309,7 @@ test('flujo R4: con otro max-rows (250) el cliente igual lee todo', async () => 
 });
 
 /* ---------- 4 · Cableado del front ---------- */
-test('cableado: la tarjeta R4 está activa con filtros y los tres formatos; R5 sigue para la siguiente entrega', () => {
+test('cableado: la tarjeta R4 está activa con filtros y los tres formatos (R5 se activó en el Paso 4)', () => {
   const j = codigo('components/perfiles/auditora/CajonReportes.jsx');
   const r4 = j.slice(j.indexOf('<Tarjeta n="R4"'), j.indexOf('<Tarjeta n="R5"'));
   assert.ok(r4.length > 500, 'la tarjeta R4 existe y tiene contenido');
@@ -317,7 +317,7 @@ test('cableado: la tarjeta R4 está activa con filtros y los tres formatos; R5 s
   for (const f of ['pdf', 'xlsx', 'csv']) assert.ok(r4.includes(`<Boton codigo="R4" formato="${f}"`), `R4 ofrece ${f}`);
   for (const c of ['filtros4.desde', 'filtros4.hasta', 'filtros4.tipo']) assert.ok(r4.includes(c), c);
   assert.ok(/TIPOS_DEVOLUCION\.map/.test(r4));
-  assert.ok(/<Tarjeta n="R5"[^>]*\boff\b/.test(j), 'R5 sigue apagada');
+  assert.ok(!/<Tarjeta n="R5"[^>]*\boff\b/.test(j), 'R5 ya no está apagada (Paso 4)');
   assert.ok(j.includes("leerDevoluciones(filtros4)") && j.includes("codigo === 'R4'") && j.includes('reporteR4('));
   assert.ok(j.includes('data-testid="rp-r4-tope"'), 'el aviso del tope está en pantalla');
   assert.ok(/Boton codigo="R1"/.test(j) && /Boton codigo="R3"/.test(j), 'R1 y R3 siguen con sus botones');

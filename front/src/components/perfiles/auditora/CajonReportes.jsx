@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X, Info, FileDown, Route, Loader2, RefreshCw } from 'lucide-react';
+import { X, Info, FileDown, Route, Loader2, RefreshCw, CircleCheck, TriangleAlert, OctagonX, TrendingUp, CircleDashed, Map as MapIcon } from 'lucide-react';
 import { cargarEventosAuditoria, TIPOS, ESTADOS } from '../administradora/eventosBitacora';
 import { cargarTrazabilidad } from '../../trazabilidad/datos';
 import { descargarReporte } from '../../../lib/sesim/reportes';
 import { leerDevoluciones, TIPOS_DEVOLUCION, ESTADO_DEVOLUCION, NOMBRE_TIPO, resumenPorEstado, vencidaSinAnotar, etiquetaEstado, fechaCalendario } from '../../../lib/sesim/reporteDevoluciones';
-import { filtrarEventos, reporteR1, reporteR3, reporteR4 } from './reportesAuditor';
+import { leerSeguimiento, corteSeguimiento } from '../../../lib/sesim/reporteSeguimiento';
+import { filtrarEventos, reporteR1, reporteR3, reporteR4, reporteR5 } from './reportesAuditor';
 import '../../seguimiento/Seguimiento.css';
 import '../administradora/VisorCampos.css';
 import '../../seguimiento/SeguimientoVidrio.css';
@@ -13,13 +14,16 @@ import './Reportes.css';
 /**
  * Cajón «Reportes» del Auditor. Solo lectura: arma el archivo con lo que el servidor ya entrega y lo descarga en el navegador;
  * no escribe nada (no hay registro de descargas por ahora). Cada archivo lleva cabecera, aviso de tope/0 registros y huella SHA-256.
- *   R1 Bitácora de auditoría (con filtros) · R2 Expediente (se pide desde Trazabilidad) · R3 Corte del catálogo · R4 Devoluciones y plazos (con filtros; lo lee api.fn_reporte_devoluciones) · R5 en la siguiente entrega.
+ *   R1 Bitácora de auditoría (con filtros) · R2 Expediente (se pide desde Trazabilidad) · R3 Corte del catálogo · R4 Devoluciones y plazos (con filtros; lo lee api.fn_reporte_devoluciones)
+ *   · R5 Estado del seguimiento (corte de la vista Ejecutiva con semáforo; las tablas se vuelven a leer del servidor al descargar).
  */
 const PERFILES = ['Capturista', 'Administrador', 'Administrador Titular'];
 const FORMATOS = { pdf: 'PDF', xlsx: 'XLSX', csv: 'CSV' };
 const fmtN = (n) => n.toLocaleString('es-MX');
 /** Cuántas devoluciones se enseñan en pantalla como vista previa; el archivo lleva todas. */
 const VISTA_PREVIA = 5;
+/** Ícono de cada grupo de la vista Ejecutiva (el color nunca va solo: lleva ícono y palabra). */
+const ICONO_GRUPO = { 'en-meta': CircleCheck, atencion: TriangleAlert, rezago: OctagonX, comparativo: TrendingUp, neutro: MapIcon, pendiente: CircleDashed };
 
 function Tarjeta({ n, titulo, texto, chips, off = false, children }) {
   return (
@@ -39,6 +43,9 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
   const [filtros4, setFiltros4] = useState({ desde: '', hasta: '', tipo: '' });
   const [dev, setDev] = useState({ estado: 'cargando', datos: null, leidoEn: null, error: '' });
   const lectura4 = useRef(0);
+  const [seg, setSeg] = useState({ estado: 'cargando', datos: null, leidoEn: null, error: '' });
+  const [filtros5, setFiltros5] = useState({ eje: '', municipios: true });
+  const lectura5 = useRef(0);
   const [trabajando, setTrabajando] = useState('');
   const [resultado, setResultado] = useState(null);
   const [error, setError] = useState('');
@@ -61,6 +68,14 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
       .catch((e) => { if (turno === lectura4.current) setDev({ estado: 'error', datos: null, leidoEn: null, error: e.message }); });
   }, [filtros4, fechas4Mal]);
   useEffect(() => { leer4(); }, [leer4]);
+  const leer5 = useCallback(() => {
+    const turno = (lectura5.current += 1);
+    setSeg((d) => ({ ...d, estado: 'cargando', error: '' }));
+    leerSeguimiento()
+      .then(({ datos, leidoEn }) => { if (turno === lectura5.current) setSeg({ estado: 'listo', datos, leidoEn, error: '' }); })
+      .catch((e) => { if (turno === lectura5.current) setSeg({ estado: 'error', datos: null, leidoEn: null, error: e.message }); });
+  }, []);
+  useEffect(() => { leer5(); }, [leer5]);
   useEffect(() => { raiz.current?.focus(); }, []);
   useEffect(() => {
     const alTeclear = (e) => {
@@ -83,12 +98,24 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
   const resumen4 = useMemo(() => resumenPorEstado(filas4), [filas4]);
   const sinAnotar4 = useMemo(() => filas4.filter(vencidaSinAnotar).length, [filas4]);
 
+  const cambiar5 = (k) => (e) => { setFiltros5((f) => ({ ...f, [k]: k === 'municipios' ? e.target.checked : e.target.value })); setResultado(null); };
+  // Vista previa del corte con lo leído al abrir; el archivo vuelve a leer del servidor al descargar.
+  const corte5 = useMemo(() => {
+    if (!seg.datos) return null;
+    try { return corteSeguimiento(seg.datos, { ahora: seg.leidoEn, idEje: filtros5.eje, conMunicipios: filtros5.municipios }); } catch { return null; }
+  }, [seg.datos, seg.leidoEn, filtros5]);
   const generar = async (codigo, formato) => {
     setError(''); setResultado(null); setTrabajando(`${codigo}-${formato}`);
     try {
       let rep;
       if (codigo === 'R1') rep = await reporteR1({ eventos: datos.eventos, filtros, topes: datos.topes, fallas: datos.fallas, sesion, leidoEn: carga.leidoEn });
       else if (codigo === 'R4') rep = await reporteR4({ filas: filas4, tope: !!dev.datos?.tope, filtros: filtros4, sesion, leidoEn: dev.leidoEn });
+      else if (codigo === 'R5') {
+        // Corte al momento de generar: se lee de nuevo del servidor y la pantalla se actualiza con lo mismo que lleva el archivo.
+        const lectura = await leerSeguimiento();
+        setSeg({ estado: 'listo', datos: lectura.datos, leidoEn: lectura.leidoEn, error: '' });
+        rep = await reporteR5({ corte: corteSeguimiento(lectura.datos, { ahora: new Date(), idEje: filtros5.eje, conMunicipios: filtros5.municipios }), sesion, leidoEn: lectura.leidoEn });
+      }
       else {
         const d = await cargarTrazabilidad();
         rep = await reporteR3({ d, sesion });
@@ -101,6 +128,7 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
   };
   const listo = carga.estado === 'listo' && !fechasMal;
   const listo4 = dev.estado === 'listo' && !fechas4Mal;
+  const listo5 = seg.estado === 'listo' && !!corte5;
   const Boton = ({ codigo, formato, pri = false, deshabilitado = false }) => (
     <button type="button" className={`rp-btn${pri ? ' rp-btn--pri' : ''}`} disabled={deshabilitado || !!trabajando} onClick={() => generar(codigo, formato)} aria-label={`Descargar ${codigo} en ${FORMATOS[formato]}`}>
       {trabajando === `${codigo}-${formato}` ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <FileDown size={15} aria-hidden="true" />} {FORMATOS[formato]}
@@ -221,7 +249,47 @@ export default function CajonReportes({ sesion, onCerrar, onTrazabilidad }) {
           </div>
           {dev.leidoEn && <p className="rp-estado">Datos leídos del servidor a las {dev.leidoEn.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}</p>}
         </Tarjeta>
-        <Tarjeta n="R5" titulo="Estado del seguimiento" texto="La vista Ejecutiva de lo publicado, a una fecha." chips={['PDF']} off />
+        <Tarjeta n="R5" titulo="Estado del seguimiento" texto="La vista Ejecutiva de lo publicado, con su semáforo, tal como está al descargar el archivo: cada indicador con su estado, avance y lo que le falta, y su lectura por municipio." chips={['PDF', 'XLSX', 'CSV']}>
+          <div className="rp-form">
+            <label className="rp-ancho">Estrategia<span className="rp-campo"><select value={filtros5.eje} onChange={cambiar5('eje')} aria-label="Estrategia (seguimiento)">
+              <option value="">Todas</option>
+              {(seg.datos?.eje_tematico ?? []).slice().sort((a, b) => a.numero_eje - b.numero_eje).map((e) => <option key={e.id} value={String(e.id)}>{`${e.numero_eje}. ${e.nombre}`}</option>)}
+            </select></span></label>
+          </div>
+          <label className="rp-casilla"><input type="checkbox" checked={filtros5.municipios} onChange={cambiar5('municipios')} aria-label="Incluir la lectura por municipio" /> Incluir la lectura por municipio (una fila por municipio con lectura propia)</label>
+          <div className="rp-cuenta" role="status" data-testid="rp-r5-cuenta">
+            <Info size={15} aria-hidden="true" />
+            <span>
+              {seg.estado === 'cargando' && 'Leyendo el seguimiento del servidor…'}
+              {seg.estado === 'error' && `No se pudo leer el seguimiento: ${seg.error}`}
+              {seg.estado === 'listo' && !corte5 && 'No se pudo armar el corte con lo que entregó el servidor.'}
+              {listo5 && <><b>{fmtN(corte5.conteo.total)} {corte5.conteo.total === 1 ? 'indicador' : 'indicadores'}</b> en el archivo{corte5.nFilasMunicipio > 0 ? <>, con <b>{fmtN(corte5.nFilasMunicipio)}</b> {corte5.nFilasMunicipio === 1 ? 'fila' : 'filas'} por municipio</> : ''}.</>}
+            </span>
+          </div>
+          {listo5 && (
+            <>
+              <ul className="rp-resumen" aria-label="Indicadores por estado" data-testid="rp-r5-resumen">
+                {corte5.resumen.map((r) => {
+                  const Icono = ICONO_GRUPO[r.clave] ?? CircleDashed;
+                  return <li key={r.clave} className={`rp-est sv-fam-${r.clave}`}><Icono size={14} aria-hidden="true" />{r.rotulo}: <b>{fmtN(r.n)}</b></li>;
+                })}
+              </ul>
+              <p className="rp-nota" data-testid="rp-r5-alcance">
+                {corte5.sinMediciones
+                  ? 'Hoy el servidor no tiene mediciones publicadas: ningún indicador tiene valor ni semáforo. El archivo lo dice y no calcula ni rellena ninguna cifra.'
+                  : `Mediciones publicadas: ${fmtN(corte5.nMediciones)} · último periodo con dato: ${corte5.ultimoPeriodo ?? 'sin dato'} · municipios con dato: ${corte5.municipiosConDato} de ${corte5.totalMunicipios}.`}
+                {' '}{fmtN(corte5.conColor)} de {fmtN(corte5.seg.total)} {corte5.seg.total === 1 ? 'indicador tiene' : 'indicadores tienen'} color hoy.
+              </p>
+              <p className="rp-nota" data-testid="rp-r5-corte">El corte se toma al descargar: el archivo vuelve a leer el servidor (esta vista previa se leyó a las {seg.leidoEn.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}).</p>
+            </>
+          )}
+          <div className="rp-formatos">
+            <Boton codigo="R5" formato="pdf" pri deshabilitado={!listo5} />
+            <Boton codigo="R5" formato="xlsx" deshabilitado={!listo5} />
+            <Boton codigo="R5" formato="csv" deshabilitado={!listo5} />
+            <button type="button" className="rp-btn" onClick={leer5} disabled={seg.estado === 'cargando'} title="Volver a leer el seguimiento del servidor"><RefreshCw size={15} aria-hidden="true" /> Releer</button>
+          </div>
+        </Tarjeta>
 
         {resultado && (
           <div className="rp-cuenta" role="status" data-testid="rp-resultado">

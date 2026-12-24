@@ -38,8 +38,10 @@ export const fechaHora = (d) => d.toLocaleString('es-MX', { year: 'numeric', mon
  * @param {string[]} [p.fallas]   fuentes que no se pudieron leer (el reporte queda marcado como incompleto)
  * @param {Array<[string,string]>} [p.extra] pares adicionales para la cabecera
  * @param {number|null} [p.particion] índice de la columna por la que el XLSX reparte los datos en hojas (p. ej. «Tipo»)
+ * @param {number[]|null} [p.pdfColumnas] índices de las columnas que se IMPRIMEN en el PDF (por omisión, todas). Solo para tablas muy anchas:
+ *        el PDF lo dice en una línea, y el XLSX y el CSV siguen llevando todas las columnas. La huella es siempre la de la tabla completa.
  */
-export async function construirReporte({ codigo, titulo, generadoPor, ahora = new Date(), filtros = [], alcance, origen, columnas, filas, topes = [], fallas = [], extra = [], particion = null }) {
+export async function construirReporte({ codigo, titulo, generadoPor, ahora = new Date(), filtros = [], alcance, origen, columnas, filas, topes = [], fallas = [], extra = [], particion = null, pdfColumnas = null }) {
   const datos = filas.map((f) => columnas.map((_, i) => limpio(f[i])));
   const huella = await sha256Hex(textoCanonico(columnas, datos));
   const n = datos.length;
@@ -57,7 +59,7 @@ export async function construirReporte({ codigo, titulo, generadoPor, ahora = ne
     ...extra,
     ['Registros', topes.length ? `${n} (tope)` : String(n)],
   ];
-  return { codigo, titulo, generado: ahora.toISOString(), cabecera, columnas, filas: datos, avisos, huella, n, incompleto: topes.length > 0 || fallas.length > 0, particion };
+  return { codigo, titulo, generado: ahora.toISOString(), cabecera, columnas, filas: datos, avisos, huella, n, incompleto: topes.length > 0 || fallas.length > 0, particion, pdfColumnas };
 }
 
 /* ───────── CSV ───────── */
@@ -138,9 +140,17 @@ export function envolver(texto, ancho) {
   return out;
 }
 
-/** Anchos de columna en caracteres: proporcionales al contenido, de modo que la tabla cabe en el ancho de la página. */
-export function anchosColumnas(columnas, filas, maximo = MAX_CHARS) {
-  const w = columnas.map((c, i) => Math.min(48, Math.max(c.length, 6, ...filas.slice(0, 200).map((f) => limpio(f[i]).length))));
+/**
+ * Anchos de columna en caracteres: proporcionales al contenido, de modo que la tabla cabe en el ancho de la página.
+ * `cuantil` 1 (por omisión) reserva el largo del texto más largo; con 0.9 las pocas celdas muy largas se parten en más líneas
+ * en vez de ensanchar la columna para todas las filas (solo lo usa la vista impresa de las tablas anchas).
+ */
+export function anchosColumnas(columnas, filas, maximo = MAX_CHARS, cuantil = 1) {
+  const largo = (i) => {
+    const ls = filas.slice(0, 200).map((f) => limpio(f[i]).length).sort((a, b) => a - b);
+    return ls.length ? ls[Math.min(ls.length - 1, Math.floor(cuantil * (ls.length - 1)))] : 0;
+  };
+  const w = columnas.map((c, i) => Math.min(48, Math.max(c.length, 6, largo(i))));
   const sep = 2 * (columnas.length - 1);
   while (w.reduce((s, x) => s + x, 0) + sep > maximo) {
     const i = w.indexOf(Math.max(...w));
@@ -164,14 +174,23 @@ export function pdfDeReporte(rep) {
   push('');
   rep.avisos.forEach((a) => envolver(`*** AVISO: ${a}`, MAX_CHARS).forEach((l) => push(l, true)));
   if (rep.avisos.length) push('');
-  const w = anchosColumnas(rep.columnas, rep.filas);
+  // Tabla ancha: el PDF imprime solo las columnas indicadas (las demás están en el XLSX y el CSV); se dice con todas sus letras.
+  const idx = rep.pdfColumnas?.length ? rep.pdfColumnas : rep.columnas.map((_, i) => i);
+  const columnasPdf = idx.map((i) => rep.columnas[i]);
+  const filasPdf = rep.filas.map((f) => idx.map((i) => f[i]));
+  if (idx.length < rep.columnas.length) {
+    const fuera = rep.columnas.filter((_, i) => !idx.includes(i));
+    envolver(`Vista impresa: este PDF imprime ${idx.length} de las ${rep.columnas.length} columnas. No se imprimen: ${fuera.join(', ')}. El XLSX y el CSV de este mismo reporte las traen todas; la huella SHA-256 es la de la tabla completa.`, MAX_CHARS).forEach((l) => push(l, true));
+    push('');
+  }
+  const w = anchosColumnas(columnasPdf, filasPdf, MAX_CHARS, idx.length < rep.columnas.length ? 0.9 : 1);
   const fila = (cels, neg, enc = false) => {
     const partes = cels.map((c, i) => envolver(c, w[i]));
     const alto = Math.max(...partes.map((p) => p.length));
     for (let k = 0; k < alto; k += 1) push(partes.map((p, i) => (p[k] ?? '').padEnd(w[i])).join('  ').trimEnd(), neg, PAG.tam, enc);
   };
-  const encabezado = () => { fila(rep.columnas, true, true); push('-'.repeat(Math.min(MAX_CHARS, w.reduce((s, x) => s + x, 0) + 2 * (w.length - 1))), false, PAG.tam, true); };
-  if (rep.n > 0) { lineas.push({ marca: 'tabla' }); encabezado(); rep.filas.forEach((f) => fila(f, false)); lineas.push({ marca: 'fin' }); }
+  const encabezado = () => { fila(columnasPdf, true, true); push('-'.repeat(Math.min(MAX_CHARS, w.reduce((s, x) => s + x, 0) + 2 * (w.length - 1))), false, PAG.tam, true); };
+  if (rep.n > 0) { lineas.push({ marca: 'tabla' }); encabezado(); filasPdf.forEach((f) => fila(f, false)); lineas.push({ marca: 'fin' }); }
   push('');
   push('CONTROL DE INTEGRIDAD', true);
   push(`SHA-256 de los datos de este reporte: ${rep.huella.slice(0, 32)}`);
