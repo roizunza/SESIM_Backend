@@ -14,10 +14,11 @@ QUE HACE (fase capas)
      (las crea la migracion 212); DSin01/DSin02 NO existen. No borra ni reemplaza nada: es una carga inicial.
   3. Inserta: poligonos de unidades territoriales, las capas [extra] (DSin01, DSin02, Nat07) con su historial de versiones (sin id_usuario: no
      viajan personas) y sus vinculos capa-indicador, y TODOS los elementos de core.capa_vector (con su mismo id).
-  4. ALINEA las 87 capas del catalogo con lo vigente en geoportal01 (autorizado por Rocio el 26-dic-2026): n_elementos, estatus, activo,
-     metadatos_extra (la ficha) y simbologia. Solo toca las capas que difieren, en la misma transaccion, y deja una fila en core.capa_version
-     (sin id_usuario) con la nota de que se alineo y los campos. NO alinea titulo, proposito, responsable, conjunto_datos, id_instrumento,
-     archivo, grupos ni nomenclatura: solo informa cuantas capas difieren en cada una. Si tipo_geometria o srid_origen difieren, aborta.
+  4. ALINEA las 87 capas del catalogo con lo vigente en geoportal01 (autorizado por Rocio el 26-dic-2026; titulo y proposito, el 27-dic-2026):
+     n_elementos, estatus, activo, metadatos_extra (la ficha), simbologia, titulo y proposito. Solo toca las capas que difieren, en la misma
+     transaccion, y deja una fila en core.capa_version (sin id_usuario) con la nota de que se alineo y los campos. NO alinea responsable,
+     conjunto_datos, id_instrumento, archivo, grupos ni nomenclatura: solo informa cuantas capas difieren en cada una. Si tipo_geometria o
+     srid_origen difieren, aborta.
   5. Comprueba por capa: elementos cargados = lo extraido = n_elementos de geoportal01 (= n_elementos de core.capa ya alineado). Si una capa
      no cuadra, aborta y no guarda nada.
   6. Informa el pronostico de la migracion 251 (conteos y kilometros de E4SegVial01/02 contra DSin01/02).
@@ -194,17 +195,19 @@ create temp table _cambios on commit drop as
            case when c.estatus <> f.estatus then 'estatus' end,
            case when c.activo <> f.activo::boolean then 'activo' end,
            case when c.metadatos_extra is distinct from f.metadatos_extra::jsonb then 'metadatos_extra' end,
-           case when c.simbologia is distinct from f.simbologia::jsonb then 'simbologia' end], null) as campos,
+           case when c.simbologia is distinct from f.simbologia::jsonb then 'simbologia' end,
+           case when c.titulo is distinct from f.titulo then 'titulo' end,
+           case when c.proposito is distinct from f.proposito then 'proposito' end], null) as campos,
          c.estatus as estatus_antes, f.estatus as estatus_despues, c.n_elementos as n_antes, f.n_elementos::int as n_despues
     from _fic f join core.capa c on c.id = f.id;
 delete from _cambios where cardinality(campos) = 0;
 update core.capa c
    set n_elementos = f.n_elementos::int, estatus = f.estatus, activo = f.activo::boolean, metadatos_extra = f.metadatos_extra::jsonb,
-       simbologia = f.simbologia::jsonb, updated_at = now()
+       simbologia = f.simbologia::jsonb, titulo = f.titulo, proposito = f.proposito, updated_at = now()
   from _fic f where f.id = c.id and c.id in (select id from _cambios);
 do $$ declare r record; begin
   for r in select id, campos from _cambios order by id loop
-    perform core.registrar_version_capa(r.id, 'Alineada con geoportal01 al cargar INFOCAM (extraccion {man["generado_utc"][:10]}, autorizado por Rocio el 2026-12-26). Campos: '
+    perform core.registrar_version_capa(r.id, 'Alineada con geoportal01 al cargar INFOCAM (extraccion {man["generado_utc"][:10]}, autorizado por Rocio el 2026-12-26; titulo y proposito el 2026-12-27). Campos: '
                                                || array_to_string(r.campos, ', ') || '.');
   end loop;
 end $$;
@@ -247,15 +250,14 @@ select '  estatus: ' || id || ' ' || estatus_antes || ' -> ' || estatus_despues 
 select '  n_elementos: ' || id || ' ' || n_antes || ' -> ' || n_despues from _cambios where 'n_elementos' = any(campos) order by id;
 select '  activo: ' || c.id || ' ' || c.activo from core.capa c join _cambios x on x.id = c.id where 'activo' = any(x.campos) order by c.id;
 
-\\echo == 4b. Informativo (NO se alinea): campos de la ficha que difieren entre geoportal01 y las migraciones
+\\echo == 4b. Informativo (NO se alinea; titulo y proposito ya se alinearon en el bloque 4): campos de la ficha que difieren entre geoportal01 y las migraciones
 select '  ' || col || ': ' || count(id) || ' capas' || case when count(id) > 0 then ' (' || string_agg(id, ',' order by id) || ')' else '' end from (
   select c.id, v.col from _fic f join core.capa c on c.id = f.id,
-  lateral (values ('titulo', c.titulo is distinct from f.titulo), ('proposito', c.proposito is distinct from f.proposito),
-                  ('responsable', c.responsable is distinct from f.responsable), ('conjunto_datos', c.conjunto_datos is distinct from f.conjunto_datos),
+  lateral (values ('responsable', c.responsable is distinct from f.responsable), ('conjunto_datos', c.conjunto_datos is distinct from f.conjunto_datos),
                   ('id_instrumento', c.id_instrumento is distinct from f.id_instrumento), ('archivo', c.archivo is distinct from f.archivo),
                   ('grupos', c.grupos is distinct from f.grupos), ('nomenclatura', c.nomenclatura is distinct from f.nomenclatura),
                   ('uuid_legado', c.uuid_legado::text is distinct from f.uuid_legado)) v(col, difiere) where v.difiere
-  union all select null, col from unnest(array['titulo','proposito','responsable','conjunto_datos','id_instrumento','archivo','grupos','nomenclatura','uuid_legado']) col
+  union all select null, col from unnest(array['responsable','conjunto_datos','id_instrumento','archivo','grupos','nomenclatura','uuid_legado']) col
 ) q group by col order by col;
 
 \\echo == 5. Pronostico de la migracion 251 (mismos criterios que sus comprobaciones previas)

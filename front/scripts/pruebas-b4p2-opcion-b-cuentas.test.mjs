@@ -87,6 +87,10 @@ test('cargar_capas_extraidas.py: ensayo por omisión (rollback), --aplicar guard
   assert.match(c, /create temp table _cambios/);
   assert.match(c, /set n_elementos = f\.n_elementos::int, estatus = f\.estatus, activo = f\.activo::boolean, metadatos_extra = f\.metadatos_extra::jsonb/);
   assert.match(c, /core\.registrar_version_capa/);
+  // 27-dic-2026: titulo y proposito también se alinean (autorizado por Rocío tras el ensayo real)
+  assert.match(c, /titulo = f\.titulo, proposito = f\.proposito/);
+  assert.match(c, /then 'titulo' end/);
+  assert.match(c, /then 'proposito' end/);
   assert.match(c, /tipo_geometria o srid_origen distintos/);
   // cada comprobación de la sección 2 revisa su propio resultado: ningún `select ... into mal` seguido de otro `select ... into mal` sin su `if`
   const bloque = c.split('== 2. Comprobaciones')[1].split('end $$;')[0];
