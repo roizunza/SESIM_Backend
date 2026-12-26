@@ -4,6 +4,8 @@
 # Cualquier otra capa que exista en geoportal01 (por ejemplo, capas de prueba subidas por la ingesta) NO viaja.
 # Las capas EXTRA (claves que no salen de las migraciones y que tambien viajan) se declaran en la seccion [extra]:
 #   DSin01 y DSin02: renumeracion de E4SegVial01/02 (migracion 251). Su origen en geoportal01 no consta en el repositorio.
+#   Nat07 «Curvas de nivel» (INEGI 2024, 79,478 elementos): capa real cargada con el corte del 30-nov-2026; ninguna migracion la crea.
+#     Autorizada por Rocio el 26-dic-2026. No viaja E1Det09 («Prueba migracion 252»: capa de prueba, 5 elementos).
 [catalogo]
 DIt01
 DIt02
@@ -96,3 +98,4 @@ Nat06
 [extra]
 DSin01
 DSin02
+Nat07

@@ -8,8 +8,10 @@ QUE SACA (todo lo que NO es una migracion y define las capas oficiales):
   2. core.capa de las claves [extra] de capas_oficiales.txt (DSin01 y DSin02)          -> 02_capa_extra
      y su historial core.capa_version (sin la columna id_usuario: no viajan personas)  -> 03_capa_version_extra
   3. core.capa_vector de las 87 capas del catalogo + las [extra]                       -> 05_capa_vector
-  4. de las 87 capas del catalogo: una huella (md5) de sus metadatos y su estatus/activo, SOLO para comparar, y su
-     simbologia (estilo), que SI se carga                                                -> 04_huella_catalogo
+  4. la ficha completa de las 87 capas del catalogo (todas las columnas de core.capa menos geojson): de ahi el cargador ALINEA
+     n_elementos, estatus, activo, metadatos_extra y simbologia con lo vigente en geoportal01, y solo INFORMA las demas
+     diferencias (titulo, proposito, archivo, etc.)                                       -> 04_ficha_catalogo
+     y los vinculos capa-indicador de las capas [extra]                                   -> 08_capa_indicador_extra
   5. rast.capa_raster y rast.capa_raster_clase, si existen y traen filas               -> 06_rast_capa_raster, 07_rast_capa_raster_clase
   + manifest.json (conteos, sha256, capas excluidas, lo que se dejo fuera) y SHA256SUMS.
 
@@ -37,7 +39,7 @@ import sys
 
 CONT = os.environ.get('SESIM_DB_CONTENEDOR', 'supabase-db')
 DB = os.environ.get('SESIM_DB_NOMBRE', 'postgres')
-FORMATO = 1
+FORMATO = 2
 AQUI = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -121,8 +123,6 @@ def lista_sql(ids):
 
 COLS_CAPA = ('id, uuid_legado, titulo, proposito, tipo_geometria, srid_origen, estatus, responsable, conjunto_datos, id_instrumento, '
              'metadatos_extra::text, archivo, grupos, nomenclatura, n_elementos, activo, simbologia::text')
-HUELLA = ("md5(row(titulo, proposito, tipo_geometria, srid_origen, responsable, conjunto_datos, id_instrumento, archivo, grupos, "
-          "nomenclatura, n_elementos)::text)")
 DEJADO_FUERA = ['auth.users', 'core.perfil', 'core.invitacion', 'core.dictamen', 'core.medicion_indicador', 'core.evidencia_medicion',
                 'core.hallazgo_auditoria', 'core.rechazo_seguimiento', 'core.bitacora_cambio', 'storage.objects']
 
@@ -165,7 +165,8 @@ def main():
     sacar('01_unidad_territorial_geom', "select id_unidad, encode(st_asewkb(geom), 'hex') from core.unidad_territorial_geom order by id_unidad")
     sacar('02_capa_extra', f"select {COLS_CAPA} from core.capa where id in ({lista_sql(extra)}) order by id")
     sacar('03_capa_version_extra', f"select id_capa, version, estatus, metadatos::text, nota, created_at from core.capa_version where id_capa in ({lista_sql(extra)}) order by id_capa, version")
-    sacar('04_huella_catalogo', f"select id, {HUELLA}, n_elementos, estatus, activo, simbologia::text from core.capa where id in ({lista_sql(catalogo)}) order by id")
+    sacar('04_ficha_catalogo', f"select {COLS_CAPA} from core.capa where id in ({lista_sql(catalogo)}) order by id")
+    sacar('08_capa_indicador_extra', f"select id_capa, id_indicador from core.capa_indicador where id_capa in ({lista_sql(extra)}) order by id_capa, id_indicador")
     sacar('05_capa_vector', (
         "select id, id_capa, id_unidad, id_origen, cve_ent, cve_mun, cve_loc, nombre, clasif, fecha_dato, metodo_cve_mun, vig_desde, vig_hasta, "
         "propiedades::text, encode(st_asewkb(geom), 'hex') from core.capa_vector "

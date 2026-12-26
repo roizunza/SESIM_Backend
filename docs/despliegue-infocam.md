@@ -19,7 +19,7 @@ Nunca pegues contraseñas, llaves ni el contenido de `.env` en un chat ni en un 
 | `scripts/verificar-bucket.sh`, `scripts/reparar-bucket-evidencias.sh` | Comprueban el bucket de la migración 226 y, si falta, lo crean aplicando solo ese bloque de la 226 (sin editarla ni tocar `core.schema_migraciones`). |
 | `servicio-procesos/crear_primer_titular.py`, `scripts/crear-primer-titular.sh` | Alta del primer Administrador Titular sin SMTP y sin cuentas de prueba. |
 | `scripts/migrar.sh --hasta N`, `MIGRAR_HASTA=N` en `scripts/levantar.sh` | Migrar solo hasta la N (en servidor nuevo: `MIGRAR_HASTA=250`) para poder cargar las capas antes de la 251. |
-| `db/cargador/capas_oficiales.txt`, `extraer_capas_geoportal01.py`, `cargar_capas_extraidas.py` | **Opción B**: extracción limpia (solo lectura) de capas, geometrías, simbología y rasters-metadatos desde geoportal01 y carga en INFOCAM, sin personas, perfiles, dictámenes ni mediciones. |
+| `db/cargador/capas_oficiales.txt`, `extraer_capas_geoportal01.py`, `cargar_capas_extraidas.py` | **Opción B**: extracción limpia (solo lectura) de capas (87 del catálogo + `DSin01/02` + `Nat07`), geometrías, vínculos y fichas desde geoportal01, y carga en INFOCAM con alineación del catálogo; sin personas, perfiles, dictámenes ni mediciones. |
 | `servicio-procesos/crear_cuentas_temporales.py`, `scripts/crear-cuentas-temporales.sh` | **Temporal**: alta de las 6 cuentas de arranque (1 Titular, 1 Administrador, 2 Auditores, 2 Capturistas) sin SMTP, con `<clave_base>N`. |
 | Etiqueta | «Base de datos» → «Documento técnico» en el selector de anexos del drawer «Datos» y en la guía del perfil. |
 
@@ -84,11 +84,17 @@ La llave `ANON_KEY` queda **dentro del paquete del front** (es pública por dise
 
 ### 3.1 · Opción B (decidida): base limpia + carga de capas y geometrías desde geoportal01
 
-**Por qué hace falta.** La **251** (`E4SegVial01/02 → DSin01/02`) exige que existan las capas `DSin01` y `DSin02` y que sus elementos en `core.capa_vector` coincidan en número y kilómetros con los de `E4SegVial01/02`. Ninguna migración crea esas capas ni los 490,224 elementos del catálogo (se cargaron fuera de las migraciones; las capas `DSin*` solo se citan desde la 251). En una base vacía la 251 se detiene con `ERROR:  251: faltan capas …; no se cambia nada.`
+**Por qué hace falta.** La **251** (`E4SegVial01/02 → DSin01/02`) exige que existan las capas `DSin01` y `DSin02` y que sus elementos en `core.capa_vector` coincidan en número y kilómetros con los de `E4SegVial01/02`. Ninguna migración crea esas capas ni los elementos del catálogo (se cargaron fuera de las migraciones). En una base vacía la 251 se detiene con `ERROR:  251: faltan capas …; no se cambia nada.`
 
-**Qué archivos de origen hacen falta: ninguno nuevo.** La ruta B lee **directamente la base de geoportal01** (solo lectura). Los archivos originales (`Arquitectura de datos\data\capa_vector_atributos.csv.gz`, `data\GEOJSON`, `SESIM_dataset_2026-12-07\capas\DSin01.geojson` y `DSin02.geojson`) existen en tu PC y solo servirían para la ruta antigua (`cargar_geometrias_ciclo9.py`), que no se usa aquí. Lo que sí es necesario: acceso a geoportal01 con el repositorio actualizado (`git pull`), y un medio permitido para llevar la carpeta de extracción hasta `svr-peotdu-app02` (no verificado qué conectividad hay entre ambos).
+**Qué archivos de origen hacen falta: ninguno nuevo.** La ruta B lee **directamente la base de geoportal01** (solo lectura). Los archivos originales (`Arquitectura de datos\data\capa_vector_atributos.csv.gz`, `data\GEOJSON`, `SESIM_dataset_2026-12-07\capas\DSin01.geojson` y `DSin02.geojson`) solo servirían para la ruta antigua (`cargar_geometrias_ciclo9.py`), que no se usa aquí.
 
-**Qué se extrae y qué NO.** Se extraen: las 87 capas del catálogo (lista en `db/cargador/capas_oficiales.txt`, idéntica a la migración 212) + `DSin01` y `DSin02`; sus elementos de `core.capa_vector` con su mismo id; los polígonos de `core.unidad_territorial_geom`; la simbología de las capas; el historial `capa_version` de `DSin01/02` **sin la columna de usuario**; y, si existen, los metadatos de `rast.capa_raster` y `rast.capa_raster_clase`. **Nunca** se leen `auth.users`, `core.perfil`, invitaciones, dictámenes, mediciones, evidencias, hallazgos, rechazos, bitácora ni Storage; solo se cuentan y el conteo queda en `manifest.json`. Cualquier capa de geoportal01 que no esté en la lista (p. ej. de prueba) queda fuera y se nombra en el manifiesto.
+**Qué se extrae y qué NO** (formato de extracción 2, autorizado por Rocío el 26-dic-2026):
+
+* Capas: las 87 del catálogo (lista en `db/cargador/capas_oficiales.txt`, idéntica a la migración 212) más las **[extra]** que ninguna migración crea: `DSin01`, `DSin02` y **`Nat07`** («Curvas de nivel», INEGI 2024; ~79,478 elementos; 1 geometría de largo cero, defecto de origen). **`E1Det09` («Prueba migracion 252») NO viaja.**
+* Sus elementos de `core.capa_vector` con su mismo id, los polígonos de `core.unidad_territorial_geom`, el historial `capa_version` de las capas [extra] **sin la columna de usuario** y los vínculos capa–indicador de las capas [extra] (`Nat07` hoy tiene 0).
+* **Alineación del catálogo.** El cargador pone en las 87 capas del catálogo lo que hoy vive en geoportal01: `n_elementos`, `estatus`, `activo`, `metadatos_extra` (la ficha) y `simbologia`. Solo toca las que difieren, en la misma transacción, y deja una fila en `core.capa_version` (sin usuario) con los campos alineados. En esta carga se esperan cambios en `E1Det01` (1,019 → 909 elementos) y en el estatus de 21 capas (`vigente_publico` en el público); la cifra real la imprime el ensayo.
+* **No se alinean** `titulo`, `proposito`, `responsable`, `conjunto_datos`, `id_instrumento`, `archivo`, `grupos`, `nomenclatura`: el ensayo informa cuántas capas difieren en cada uno (bloque 4b). Si `tipo_geometria` o `srid_origen` difieren, el cargador aborta.
+* **Nunca** se leen `auth.users`, `core.perfil`, invitaciones, dictámenes, mediciones, evidencias, hallazgos, rechazos, bitácora ni Storage; solo se cuentan y el conteo queda en `manifest.json`. Cualquier capa de geoportal01 que no esté en la lista queda fuera y se nombra en el manifiesto.
 
 **Secuencia exacta**
 
@@ -96,22 +102,46 @@ La llave `ANON_KEY` queda **dentro del paquete del front** (es pública por dise
 2. **[geoportal01]** Actualizar el repositorio y extraer (solo lectura; la carpeta de salida debe ser nueva):
 
    ```bash
-   cd ~/SESIM_Backend && git pull
-   python3 db/cargador/extraer_capas_geoportal01.py --salida ~/extraccion_capas_$(date +%Y%m%d)
-   cd ~/extraccion_capas_$(date +%Y%m%d) && sha256sum -c SHA256SUMS      # todo debe decir OK
+   cd ~/SESIM_Backend && git pull --ff-only origin main
+   python3 db/cargador/extraer_capas_geoportal01.py --salida ~/extraccion_capas_infocam
+   cd ~/extraccion_capas_infocam && sha256sum -c SHA256SUMS      # todo debe decir OK
    ```
 
-   Al final imprime capas extraídas, elementos de `capa_vector` y «filas que se dejaron fuera sin leerlas». Anota esos números.
-3. **Llevar la carpeta completa** (con `manifest.json` y `SHA256SUMS`) a `~/extraccion_capas_AAAAMMDD` en `svr-peotdu-app02` por el medio que INFOCAM permita (por ejemplo `tar czf` + copia por `scp`; no pegues contraseñas en ningún chat). En la VM: `cd ~/extraccion_capas_AAAAMMDD && sha256sum -c SHA256SUMS`.
+   Al final imprime capas extraídas, elementos de `capa_vector` y «filas que se dejaron fuera sin leerlas». Anota esos números. Una extracción hecha con el extractor anterior (formato 1) no sirve: el cargador la rechaza.
+3. **Llevar la carpeta de geoportal01 a svr-peotdu-app02 sin usar el disco de tu PC** (con las dos VPN encendidas):
+
+   ```bash
+   # [geoportal01]  un solo archivo es más fácil de verificar
+   cd ~ && tar cf extraccion_capas_infocam.tar extraccion_capas_infocam && sha256sum extraccion_capas_infocam.tar
+   ```
+
+   ```powershell
+   # [Tu PC]  PowerShell: la copia pasa por la memoria de tu PC, no se guarda. Pide primero la contraseña de geoportal01 y luego la de app02.
+   scp -3 argeo_externo1@192.168.100.57:extraccion_capas_infocam.tar adm-app02@172.19.108.113:
+   ```
+
+   **Plan B** (si `scp -3` no existe o el servidor tiene desactivado SFTP). Usa `cmd` porque la tubería de PowerShell corrompe datos binarios; las dos contraseñas se piden casi a la vez:
+
+   ```powershell
+   cmd /c 'ssh argeo_externo1@192.168.100.57 "cat extraccion_capas_infocam.tar" | ssh adm-app02@172.19.108.113 "cat > extraccion_capas_infocam.tar"'
+   ```
+
+   Antes de usar tu PC, prueba si geoportal01 alcanza app02 directo (**[geoportal01]**: `timeout 5 bash -c '</dev/tcp/172.19.108.113/22' && echo alcanza`); si alcanza, `scp` desde geoportal01 evita tu PC. No instales llaves SSH en los servidores para esto: es un cambio de acceso. Verifica en la VM:
+
+   ```bash
+   # [VM INFOCAM]
+   sha256sum extraccion_capas_infocam.tar          # debe ser igual al de geoportal01
+   tar xf extraccion_capas_infocam.tar && cd extraccion_capas_infocam && sha256sum -c SHA256SUMS
+   ```
 4. **[VM INFOCAM]** Ensayo (no guarda nada) y, si cuadra, carga real:
 
    ```bash
    cd ~/SESIM_Backend
-   python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_AAAAMMDD             # ENSAYO: deshace al final
-   python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_AAAAMMDD --aplicar   # guarda (todo o nada)
+   python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_infocam             # ENSAYO: deshace al final
+   python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_infocam --aplicar   # guarda (todo o nada)
    ```
 
-   Se niega a correr si la última migración no es exactamente la 250, si `core.capa_vector` o `core.unidad_territorial_geom` ya traen filas, si falta alguna de las 87 capas o si `DSin01/02` ya existen. Verifica por capa que lo cargado = lo extraído = `core.capa.n_elementos`, y muestra el **pronóstico de la 251** (elementos y km de `E4SegVial01/02` contra `DSin01/02`): deben salir iguales antes de seguir. Si algo no cuadra, aborta y no guarda nada.
+   Se niega a correr si la última migración no es exactamente la 250, si `core.capa_vector` o `core.unidad_territorial_geom` ya traen filas, si falta alguna de las 87 capas o si `DSin01/02/Nat07` ya existen. Verifica por capa que lo cargado = lo extraído = `n_elementos` de geoportal01 = `n_elementos` de `core.capa` ya alineado, y muestra el **pronóstico de la 251** (elementos y km de `E4SegVial01/02` contra `DSin01/02`): deben salir iguales antes de seguir. Lee el bloque 4 (qué capas se alinearon) y el 4b (qué campos de ficha difieren y no se alinean) y **compáralos con lo que esperas** antes de usar `--aplicar`. Si algo no cuadra, aborta y no guarda nada.
 5. **[VM INFOCAM]** Terminar las migraciones y verificar:
 
    ```bash
@@ -120,9 +150,40 @@ La llave `ANON_KEY` queda **dentro del paquete del front** (es pública por dise
    bash scripts/verificar.sh
    bash scripts/verificar-bucket.sh    # bucket 'evidencias' (migración 226)
    ```
-6. **[VM INFOCAM]** Solo si el extractor produjo rasters (`manifest.json` → `rasters_extraidos` > 0): `python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_AAAAMMDD --fase rasters` (ensayo) y luego con `--aplicar`. Esto carga **solo los metadatos** de rasters; los archivos GeoTIFF no están en la base y su publicación queda **pendiente de decisión**.
+6. **Rásters:** ver 3.2. El paso `--fase rasters` del cargador solo copia filas que existan en `rast.capa_raster` de geoportal01; hoy ahí no hay ninguna, así que **no se usa**.
 
-**Qué no se llevó (a propósito).** `auth.users`, perfiles, invitaciones, dictámenes, mediciones, evidencias, bitácora previa (la auditoría automática de las capas cargadas queda como «sistema», sin usuario). El estatus (`vigente_*`) y `activo` de las capas del catálogo **salen de las migraciones**, no de geoportal01; `DSin01/02` conservan el estatus de geoportal01, que es lo que necesita el tablero público. Las diferencias de metadatos o estatus entre ambos servidores se **informan**, no se corrigen.
+**Qué no se llevó (a propósito).** `auth.users`, perfiles, invitaciones, dictámenes, mediciones, evidencias, bitácora previa (la auditoría automática de las capas cargadas queda como «sistema», sin usuario), capas que no están en la lista (p. ej. `E1Det09`).
+
+### 3.2 · Los dos GeoTIFF (`DTp03` y `DTts03`): mudarlos, sin publicarlos todavía
+
+Son rásters privados de CONEVAL 2021 (distancia tridimensional a la carretera pavimentada, en metros, y tiempo de traslado al centro de servicio más cercano, en minutos). Hoy **ningún componente los lee**: `rast.capa_raster` y `rast.capa_raster_clase` existen (migración 257) pero están vacías, sin permisos para `anon` ni `authenticated`, y no hay cargador, servicio de teselas ni soporte en el front. Para mostrarlos en la interfaz falta todo eso (ver el informe del 26-dic-2026). Mientras tanto se mudan los archivos para no dejar nada pendiente en la VM de Argeomática:
+
+1. **[geoportal01]** Verificar que están íntegros contra el manifiesto del paquete y empacar solo lo oficial (nunca los `*-1.csv`):
+
+   ```bash
+   cd ~/carga_paquete/SESIM_dataset_2026-12-07
+   awk -F, '$1 ~ /^rasters\/(R4_Distancia_CarrPav_CONEVAL_2021_EPSG4326\.tif|R04_TiempoCentroServicio_CONEVAL_2021_EPSG4326\.tif|rasters_parametros\.csv|DTp03_leyenda\.csv|DTts03_leyenda\.csv)$/ {gsub(/\r/,"",$3); print $3"  "$1}' MANIFIESTO_SHA256.csv > /tmp/rasters.sha256
+   wc -l /tmp/rasters.sha256        # deben ser 5
+   sha256sum -c /tmp/rasters.sha256  # 5 líneas con OK
+   tar cf ~/rasters_sesim.tar rasters/R4_Distancia_CarrPav_CONEVAL_2021_EPSG4326.tif rasters/R04_TiempoCentroServicio_CONEVAL_2021_EPSG4326.tif rasters/rasters_parametros.csv rasters/DTp03_leyenda.csv rasters/DTts03_leyenda.csv
+   cp /tmp/rasters.sha256 ~/rasters_sesim.sha256 && ls -l ~/rasters_sesim.tar ~/rasters_sesim.sha256
+   ```
+2. **[Tu PC]** Copiar sin guardar en tu disco (mismo método y plan B del paso 3.1.3), los dos archivos:
+
+   ```powershell
+   scp -3 argeo_externo1@192.168.100.57:rasters_sesim.tar adm-app02@172.19.108.113:
+   scp -3 argeo_externo1@192.168.100.57:rasters_sesim.sha256 adm-app02@172.19.108.113:
+   ```
+3. **[VM INFOCAM]** Guardarlos **fuera de la raíz web** y de lo que montan los contenedores (el contenedor `web` solo sirve su carpeta interna; esta carpeta no se monta en ninguno), con permisos cerrados, y verificar:
+
+   ```bash
+   mkdir -p ~/rasters_sesim && chmod 700 ~/rasters_sesim
+   tar xf ~/rasters_sesim.tar -C ~/rasters_sesim && cd ~/rasters_sesim
+   sha256sum -c ~/rasters_sesim.sha256      # 5 líneas con OK (bytes esperados de cada .tif: 59,762,250)
+   ls -l rasters/
+   ```
+
+No se registran en la base ni se montan en ningún contenedor hasta que se decida quién los ve y se escriba el servicio que los dibuje.
 
 ## 4 · [VM INFOCAM] Verificar
 
@@ -195,6 +256,22 @@ Pide la contraseña **dos veces por teclado** (sin eco; mínimo 10 caracteres; n
 7. **[VM INFOCAM]** `docker compose -f docker-compose.sesim.yml --env-file .env logs --tail 30 web`: el token de la invitación debe aparecer como `[token]`, no completo.
 
 Studio (administración de la base) no está publicado. Desde tu PC, con túnel SSH: `ssh -L 8000:127.0.0.1:8000 <usuario>@svr-peotdu-app02` y abre `http://localhost:8000` (usuario y contraseña: `DASHBOARD_USERNAME` y `DASHBOARD_PASSWORD` del `.env`).
+
+## Respaldo externo en OneDrive institucional (PENDIENTE de confirmación de TI; no hay código de `rclone` todavía)
+
+`scripts/respaldar.sh` guarda solo en `~/respaldos` del mismo servidor (retención de 30 días). Antes de configurar la copia externa conviene comprobar, **sin cambiar nada**, qué permite el servidor y el tenant:
+
+```bash
+# [VM INFOCAM]  solo lectura / conectividad
+for h in login.microsoftonline.com gobcampeche-my.sharepoint.com graph.microsoft.com; do
+  printf "%s  DNS: " "$h"; getent hosts "$h" | head -1 | cut -d' ' -f1 || echo FALLA
+  printf "   HTTPS (cualquier codigo HTTP = hay salida): "; curl -sS -o /dev/null -m 10 -w "%{http_code}\n" "https://$h/" || echo "SIN SALIDA"
+done
+env | grep -i proxy | sed -E 's#//[^@/]*@#//***@#'     # ¿hay proxy? (oculta usuario y clave si traen)
+command -v rclone age gpg; df -h ~; date -u
+```
+
+Preguntas para TI/INFOCAM antes de proponer cambios: tipo de enlace (ver o editar; cualquiera, organización o personas), si la cuenta tiene MFA y si es compartida, si se puede autorizar una aplicación (o `rclone`) en el tenant, si `app02` puede salir a Microsoft, si se permite guardar ahí respaldos con datos de producción, y frecuencia y retención deseadas. Los respaldos llevan hashes de contraseñas y evidencias: se cifrarían antes de subirlos (llave pública en el servidor, privada fuera), nunca en claro dentro de OneDrive.
 
 ## Limitaciones conocidas (pendientes de terceros, no se resolvieron aquí)
 

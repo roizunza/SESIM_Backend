@@ -27,7 +27,7 @@ test('levantar.sh: MIGRAR_HASTA se pasa a migrar.sh --hasta y sin la variable mi
 });
 
 /* ---------- lista de capas oficiales ---------- */
-test('capas_oficiales.txt: 87 del catálogo (migración 212) + DSin01 y DSin02', () => {
+test('capas_oficiales.txt: 87 del catálogo (migración 212) + extra DSin01, DSin02 y Nat07; E1Det09 (prueba) no viaja', () => {
   const t = leer('db/cargador/capas_oficiales.txt');
   const secciones = {};
   let actual = null;
@@ -40,7 +40,8 @@ test('capas_oficiales.txt: 87 del catálogo (migración 212) + DSin01 y DSin02',
   }
   assert.equal(secciones.catalogo.length, 87);
   assert.equal(new Set(secciones.catalogo).size, 87, 'sin claves repetidas');
-  assert.deepEqual(secciones.extra, ['DSin01', 'DSin02']);
+  assert.deepEqual(secciones.extra, ['DSin01', 'DSin02', 'Nat07']);
+  assert.ok(!secciones.catalogo.includes('E1Det09') && !secciones.extra.includes('E1Det09'));
   const m212 = readFileSync(RAIZ + 'db/migrations/' + leerNombre('212'), 'utf8');
   for (const id of secciones.catalogo) assert.ok(m212.includes(`'${id}'`), `la 212 no menciona ${id}`);
 });
@@ -56,6 +57,9 @@ test('extraer_capas_geoportal01.py: sesión de solo lectura, comprobada, y nunca
   assert.match(e, /ABORTADO: la sesion no es de solo lectura/);
   assert.match(e, /SHA256SUMS/);
   assert.match(e, /manifest\.json/);
+  assert.match(e, /FORMATO = 2/);
+  assert.match(e, /04_ficha_catalogo/);
+  assert.match(e, /08_capa_indicador_extra/);
   const codigo = codigoPy(e);
   assert.doesNotMatch(codigo, /\b(insert\s+into|update\s+\w+\s+set|delete\s+from|drop\s+table|alter\s+table|truncate)\b/i, 'no escribe');
   // Las tablas de personas solo pueden aparecer dentro de un count(*) (se cuentan, no se leen).
@@ -76,6 +80,19 @@ test('cargar_capas_extraidas.py: ensayo por omisión (rollback), --aplicar guard
   assert.match(c, /250/);
   assert.match(c, /capa_vector ya tiene filas/);
   assert.match(c, /capas_oficiales\.txt/);
+  // formato 2: ficha completa del catálogo y vínculos de las capas extra; alineación de los 5 campos autorizados con constancia en capa_version
+  assert.match(c, /man\.get\('formato'\) != 2/);
+  assert.match(c, /04_ficha_catalogo/);
+  assert.match(c, /08_capa_indicador_extra/);
+  assert.match(c, /create temp table _cambios/);
+  assert.match(c, /set n_elementos = f\.n_elementos::int, estatus = f\.estatus, activo = f\.activo::boolean, metadatos_extra = f\.metadatos_extra::jsonb/);
+  assert.match(c, /core\.registrar_version_capa/);
+  assert.match(c, /tipo_geometria o srid_origen distintos/);
+  // cada comprobación de la sección 2 revisa su propio resultado: ningún `select ... into mal` seguido de otro `select ... into mal` sin su `if`
+  const bloque = c.split('== 2. Comprobaciones')[1].split('end $$;')[0];
+  const sel = [...bloque.matchAll(/into mal\b/g)].length;
+  const ifs = [...bloque.matchAll(/if mal is not null then raise exception/g)].length;
+  assert.equal(sel, ifs, 'cada select ... into mal debe tener su if ... raise');
   assert.doesNotMatch(codigoPy(c), /insert into auth\.|insert into core\.perfil|insert into core\.dictamen/i);
 });
 
@@ -108,7 +125,8 @@ test('servicio-procesos/Dockerfile copia el script de cuentas temporales; la gu�
   assert.match(leer('servicio-procesos/Dockerfile'), /crear_cuentas_temporales\.py/);
   const g = leer('docs/despliegue-infocam.md');
   for (const frag of ['MIGRAR_HASTA=250', 'extraer_capas_geoportal01.py', 'cargar_capas_extraidas.py', '--aplicar', 'sha256sum -c SHA256SUMS',
-    'scripts/migrar.sh', 'verificar-bucket.sh', 'crear-cuentas-temporales.sh', 'Dar de baja', '<clave_base>']) {
+    'scripts/migrar.sh', 'verificar-bucket.sh', 'crear-cuentas-temporales.sh', 'Dar de baja', '<clave_base>',
+    'scp -3', 'cmd /c', 'Nat07', 'E1Det09', 'MANIFIESTO_SHA256.csv', 'rasters_sesim', 'login.microsoftonline.com']) {
     assert.ok(g.includes(frag), `la guía no menciona ${frag}`);
   }
   const iExtraer = g.indexOf('extraer_capas_geoportal01.py --salida');
