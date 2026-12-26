@@ -31,6 +31,23 @@ chequeo "sin migraciones pendientes"               bash -c "./scripts/migrar.sh 
 chequeo "anon NO lee core.schema_migraciones"      bash -c "! curl -fsS -H 'apikey: $ANON' '$GW/rest/v1/schema_migraciones' "
 if [ "$AMB" = "produccion" ]; then
   chequeo "no hay Mailpit en produccion"           bash -c "! curl -fsS http://127.0.0.1:8025"
+  chequeo "el gateway (Studio incluido) solo escucha en loopback" bash -c "docker port supabase-envoy 8000/tcp | grep -q '^127.0.0.1:' && ! docker port supabase-envoy 8000/tcp | grep -q '^0.0.0.0:'"
+fi
+# Bucket privado de evidencias (migracion 226): sin el, no se pueden subir anexos a las mediciones.
+chequeo "bucket 'evidencias' correcto (verificar-bucket.sh)" bash scripts/verificar-bucket.sh
+
+# Contenedor web (Nginx + front): siempre en produccion; en otros ambientes solo con ENABLE_WEB=true.
+if [ "$AMB" = "produccion" ] || [ "$(leer_env ENABLE_WEB)" = "true" ]; then
+  WEB_P="$(leer_env WEB_PORT || true)"; WEB="http://127.0.0.1:${WEB_P:-80}"
+  chequeo "web responde (/healthz)"                              curl -fsS "$WEB/healthz"
+  chequeo "web sirve el front (/ trae el div raiz)"             bash -c "curl -fsS '$WEB/' | grep -q 'id=\"root\"'"
+  chequeo "web: una ruta del front (/admin) devuelve el front"  bash -c "curl -fsS '$WEB/admin' | grep -q 'id=\"root\"'"
+  chequeo "web -> GoTrue (/supabase/auth/v1/health)"             curl -fsS -H "apikey: $ANON" "$WEB/supabase/auth/v1/health"
+  chequeo "web -> API (/supabase/rest/v1, capa publica)"         bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' -H 'apikey: $ANON' -H 'Accept-Profile: api' '$WEB/supabase/rest/v1/capa?limit=1')\" = 200 ]"
+  chequeo "web -> servicio de procesos (invitacion invalida)"    bash -c "curl -s '$WEB/procesos/invitacion/verificar-no-existe' | grep -q invitacion_no_valida_o_vencida"
+  chequeo "web NO publica Studio (/supabase/ -> 404)"            bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' '$WEB/supabase/')\" = 404 ]"
+  chequeo "web NO publica el meta-servicio (/supabase/pg/)"      bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' '$WEB/supabase/pg/tables')\" = 404 ]"
+  chequeo "web NO publica /procesos/docs ni /procesos/health"    bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' '$WEB/procesos/docs')\" = 404 ] && [ \"\$(curl -s -o /dev/null -w '%{http_code}' '$WEB/procesos/health')\" = 404 ]"
 fi
 
 echo ""

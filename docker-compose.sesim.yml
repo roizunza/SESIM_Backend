@@ -74,6 +74,25 @@ services:
     ports:
       - "${PROCESOS_BIND_ADDR:-127.0.0.1}:${PROCESOS_PORT:-8001}:8000"
 
+  # Front de produccion (Docker + Nginx, sin Node ni Vite en el servidor): ver front/Dockerfile y front/nginx/default.conf.
+  # Sirve el front compilado y, en el MISMO origen, reenvia /supabase/ (lista blanca: auth, rest, storage) al gateway y
+  # /procesos/ (invitaciones y carga de capas) a servicio-procesos. El HTTPS lo termina el proxy externo de INFOCAM,
+  # que reenvia a este puerto; si apunta a otro, basta cambiar WEB_PORT en .env (docs/despliegue-infocam.md).
+  # En desarrollo NO hace falta (se usa `npm run dev` en front/); levantar.sh solo lo arranca en produccion y pruebas.
+  web:
+    build:
+      context: ./front
+      args:
+        # ANON_KEY es publica (va dentro del JavaScript). Si se regeneran las claves hay que reconstruir: build --no-cache web.
+        VITE_SUPABASE_ANON_KEY: ${ANON_KEY}
+    image: sesim-web:local
+    restart: unless-stopped
+    depends_on:
+      - api-gw
+      - servicio-procesos
+    ports:
+      - "${WEB_BIND_ADDR:-0.0.0.0}:${WEB_PORT:-80}:80"
+
   mailpit:
     image: axllent/mailpit:latest
     # Solo desarrollo y pruebas: scripts/levantar.sh lo activa con

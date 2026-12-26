@@ -24,7 +24,10 @@ export const CORTES = { anual: 1, semestral: 2, trimestral: 4, mensual: 12 };
 export const TIPOS_ARCHIVO = ['application/pdf', 'image/jpeg', 'image/png'];
 export const MAX_ARCHIVO = 10 * 1024 * 1024;
 /** Tipos de documento del anexo (ejemplos del diccionario de la base: «oficio, reporte, base de datos, fotografía»). Decisión de Rocío, 23-dic-2026. */
-export const TIPOS_ANEXO = ['Oficio', 'Reporte', 'Base de datos', 'Fotografía'];
+// «Documento técnico» (antes «Base de datos», 25-dic-2026): el archivo solo puede ser PDF, JPG o PNG de hasta 10 MB (front, core.evidencia_extension y
+// bucket `evidencias` coinciden), así que el rótulo no debe prometer .xlsx ni .csv. tipo_documento es texto libre en la base: los anexos ya guardados con el
+// rótulo anterior se siguen mostrando tal cual (CapturaDatos agrega el valor guardado al selector).
+export const TIPOS_ANEXO = ['Oficio', 'Reporte', 'Documento técnico', 'Fotografía'];
 
 /** Estado de la base → estado que muestra la pantalla (los mismos cinco rótulos de la maqueta v4). */
 export const ESTADO_UI = { borrador: 'borrador', revision: 'revision', rechazado: 'devuelta', vigente_admin: 'validada', vigente_publico: 'publicada' };

@@ -1,0 +1,14 @@
+# Contexto de construccion de la imagen web (docker compose build web). Nada de secretos ni de lo que se regenera.
+node_modules
+dist
+.git
+.env
+.env.*
+!.env.example
+*.local
+*.log
+# Insumos pesados (relieve, DEM, capas de ejemplo): solo sirven para regenerar datos del front, no para compilarlo.
+# OJO: scripts/demo SI se necesita (vite.config.js lo importa al compilar).
+scripts/datos
+scripts/e2e-ciclo4
+nginx/*.test*

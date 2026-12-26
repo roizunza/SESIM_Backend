@@ -163,7 +163,7 @@ test('guía del Administrador y del Titular: «Datos» con lo que hace cada uno,
   assert.match(GUIAS.administrador, /pasos=\{pasosGuia\(sesion\?\.perfil === 'administrador_titular'\)\}/);
   const [parteTitular, parteAdmin] = [g.slice(g.indexOf('titular\n    ? { id: \'datos\''), g.indexOf(': { id: \'datos\'')), g.slice(g.indexOf(': { id: \'datos\''), g.indexOf("{ id: 'reglas'"))];
   // Administrador: captura y envía
-  for (const f of [/no lo cubre/, /Oficio, Reporte, Base de datos o Fotografía/, /un solo anexo/, /borrador/, /10 días hábiles/, /solo el Titular la reabre/, /no validas ni publicas/]) assert.match(parteAdmin, f);
+  for (const f of [/no lo cubre/, /Oficio, Reporte, Documento técnico o Fotografía/, /un solo anexo/, /borrador/, /10 días hábiles/, /solo el Titular la reabre/, /no validas ni publicas/]) assert.match(parteAdmin, f);
   // Titular: valida, devuelve con nota obligatoria, publica provisional, reabre
   for (const f of [/Validar/, /Devolver con nota/, /la nota es obligatoria/, /10 días hábiles reales/, /días inhábiles del calendario/, /de forma provisional/, /pendiente de la Secretaría/, /solo tú la reabres/, /Cuatro ojos/]) assert.match(parteTitular, f);
   assert.match(g, /Cuatro ojos: quien envió o capturó algo no lo valida ni lo publica/);

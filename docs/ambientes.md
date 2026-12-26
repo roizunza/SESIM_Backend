@@ -56,6 +56,12 @@ Hay tres ambientes. Se distinguen **solo** por el archivo `.env` de la raíz de
   vieja la 121 hace ese cambio; la adopción no compara huellas de las
   anteriores.
 
+## Producción en INFOCAM
+
+Pasos, comandos y limitaciones del despliegue en `svr-peotdu-app02` (`https://sesim.campeche.gob.mx`): ver
+[`despliegue-infocam.md`](despliegue-infocam.md). En producción `levantar.sh` también levanta el contenedor `web`
+(Nginx con el front) y deja el gateway de Supabase solo en `127.0.0.1`.
+
 ## Qué falta (no se pudo probar aquí)
 
 Los scripts y el compose no se corrieron con Docker real en esta sesión; el

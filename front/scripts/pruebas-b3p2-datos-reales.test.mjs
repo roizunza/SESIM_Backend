@@ -212,7 +212,7 @@ test('anexoDe: el anexo vigente y a cuántas unidades respalda el mismo archivo;
   assert.deepEqual([a.huella, a.cubre, a.hayOtros], ['H', ['04001', '04002'], true]);
   assert.equal(anexoDe([regs[3], regs[4]], { soloMias: true }), null);
   assert.equal(anexoDe([]), null);
-  assert.deepEqual(TIPOS_ANEXO, ['Oficio', 'Reporte', 'Base de datos', 'Fotografía']);
+  assert.deepEqual(TIPOS_ANEXO, ['Oficio', 'Reporte', 'Documento técnico', 'Fotografía']);
 });
 
 /* ---------- 2 · Flujo completo contra el backend de demostración (red real en 127.0.0.1) ---------- */
@@ -437,13 +437,13 @@ test('flujo: el Titular valida y publica de forma provisional; lo publicado ya n
     const admin = await como('admin'); const titular = await como('titular');
     const apiA = crearApiDatos(admin); const apiT = crearApiDatos(titular);
     await apiA.cargarDatos();
-    await capturar(apiA, { idUsuario: ids.admin, enviar: true, anexo: { archivo: archivo('oficio-3'), tipoDocumento: 'Base de datos' }, items: [{ ...unidad('04001'), cobertura: 'dato', valor: '33' }, { ...unidad('04002'), cobertura: 'sin', motivo: 'sin reporte' }] });
+    await capturar(apiA, { idUsuario: ids.admin, enviar: true, anexo: { archivo: archivo('oficio-3'), tipoDocumento: 'Documento técnico' }, items: [{ ...unidad('04001'), cobertura: 'dato', valor: '33' }, { ...unidad('04002'), cobertura: 'sin', motivo: 'sin reporte' }] });
     const a = demo.mediciones.find((m) => m.id_unidad === '04001'); const b = demo.mediciones.find((m) => m.id_unidad === '04002');
     await apiT.dictaminarMedicion(a.id, 'validar');
     await apiT.dictaminarMedicion(b.id, 'validar');
     let e = await leerEstado(apiT, P, ids.titular);
     assert.deepEqual(registrosDe(e, 'ZA01', P).map((x) => x.estado), ['validada', 'validada']);
-    assert.equal(registrosDe(e, 'ZA01', P)[0].anexo.tipoDocumento, 'Base de datos');
+    assert.equal(registrosDe(e, 'ZA01', P)[0].anexo.tipoDocumento, 'Documento técnico');
     await apiT.dictaminarMedicion(a.id, 'publicar');
     assert.equal(demo.mediciones.find((m) => m.id === a.id).estado, 'vigente_publico');
     assert.equal(demo.mediciones.find((m) => m.id === a.id).usuario_validacion, ids.titular);

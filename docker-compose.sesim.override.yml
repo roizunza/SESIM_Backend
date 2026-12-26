@@ -25,6 +25,16 @@ services:
       # Pendiente de decision (Rocio) antes de produccion; aqui solo se deja visible y configurable.
       GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION: ${GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION:-false}
 
+  # Gateway de Supabase (Envoy). El compose vendorizado lo publica en 0.0.0.0:${API_GW_HTTP_PORT}, y el gateway manda "/" a
+  # Studio (panel de administracion de la base) y /pg/ al meta-servicio. En produccion el unico acceso desde afuera es el
+  # contenedor "web" (Nginx, lista blanca de rutas) por la red interna de Docker, asi que aqui se cierra el puerto del
+  # host a loopback (Studio queda accesible solo por tunel SSH). En desarrollo el valor por omision (0.0.0.0) conserva el
+  # comportamiento de siempre. levantar.sh aborta en produccion si API_GW_BIND_ADDR=0.0.0.0.
+  # "!override" (Compose 2.24+) reemplaza la lista de puertos del vendorizado en lugar de sumarse a ella.
+  api-gw:
+    ports: !override
+      - "${API_GW_BIND_ADDR:-0.0.0.0}:${API_GW_HTTP_PORT:-8000}:8000/tcp"
+
   # ER-6: los PDF del catalogo de instrumentos llegan a 146 MB (el bucket permite 200 MB).
   storage:
     environment:
