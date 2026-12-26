@@ -73,7 +73,9 @@ for _ in $(seq 1 60); do
 done
 [ "${storage_listo:-0}" = "1" ] || echo "AVISO: Storage no creo su esquema a tiempo; la migracion 226 omitira el bucket. Revisa: docker logs supabase-storage" >&2
 
-./scripts/migrar.sh
+# Servidor NUEVO con la Opcion B (docs/despliegue-infocam.md): MIGRAR_HASTA=250 bash scripts/levantar.sh aplica solo hasta la 250;
+# la 251 necesita las capas cargadas antes (db/cargador/cargar_capas_extraidas.py). Sin la variable se aplican todas.
+if [ -n "${MIGRAR_HASTA:-}" ]; then ./scripts/migrar.sh --hasta "$MIGRAR_HASTA"; else ./scripts/migrar.sh; fi
 
 # Tras migrar: el bucket de evidencias tiene que existir (si no, nadie podria subir anexos a las mediciones).
 echo "==> verificando el bucket de evidencias (migracion 226)..."

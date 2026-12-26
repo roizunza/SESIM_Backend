@@ -8,6 +8,9 @@
 #   ./scripts/migrar.sh --adoptar-hasta 120   # base creada ANTES del Ciclo 2:
 #                                             # marca como aplicadas las <= 120
 #                                             # y luego aplica el resto
+#   ./scripts/migrar.sh --hasta 250           # aplica las pendientes cuyo numero sea <= 250 y se detiene
+#                                             # (servidor nuevo: la 251 necesita datos de capas que se cargan antes;
+#                                             # ver docs/despliegue-infocam.md). Despues, ./scripts/migrar.sh aplica el resto.
 #
 # Reglas:
 #   - Cada migracion corre en una sola transaccion (psql --single-transaction):
@@ -20,10 +23,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/_ambiente.sh
 
-MODO="aplicar"; ADOPTAR=""
+MODO="aplicar"; ADOPTAR=""; HASTA=""
 case "${1:-}" in
   --estado) MODO="estado" ;;
   --adoptar-hasta) ADOPTAR="${2:?Falta el numero, por ejemplo: --adoptar-hasta 120}" ;;
+  --hasta) HASTA="${2:?Falta el numero, por ejemplo: --hasta 250}"
+           case "$HASTA" in ''|*[!0-9]*) echo "--hasta pide un numero de migracion (por ejemplo 250), no '$HASTA'" >&2; exit 2 ;; esac ;;
   "") ;;
   *) echo "Argumento desconocido: $1" >&2; exit 2 ;;
 esac
@@ -78,6 +83,7 @@ for f in db/migrations/[0-9][0-9][0-9]_*.sql; do
     echo "   adoptada  $n"
     continue
   fi
+  if [ -n "$HASTA" ] && [ "$((10#$num))" -gt "$((10#$HASTA))" ]; then continue; fi
   PENDIENTES+=("$f")
 done
 
@@ -88,7 +94,7 @@ if [ "$MODO" = "estado" ]; then
 fi
 
 if [ "${#PENDIENTES[@]}" -eq 0 ]; then
-  echo "==> migraciones: nada pendiente ($N_APLICADAS aplicadas)."
+  echo "==> migraciones: nada pendiente${HASTA:+ hasta la $HASTA} ($N_APLICADAS aplicadas)."
   exit 0
 fi
 
@@ -107,4 +113,4 @@ done
 # PostgREST guarda en cache la estructura de la base: sin esto, tablas, vistas y
 # permisos nuevos no se ven en la API hasta reiniciarlo.
 psql_ -c "notify pgrst, 'reload schema'" >/dev/null
-echo "==> migraciones: ${#PENDIENTES[@]} aplicada(s); PostgREST recarga su cache."
+echo "==> migraciones: ${#PENDIENTES[@]} aplicada(s)${HASTA:+ (hasta la $HASTA; faltan las siguientes)}; PostgREST recarga su cache."

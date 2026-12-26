@@ -18,21 +18,25 @@ Nunca pegues contraseñas, llaves ni el contenido de `.env` en un chat ni en un 
 | `scripts/levantar.sh`, `scripts/verificar.sh` | Levantan/verifican también `web`; tras migrar verifican el bucket `evidencias`; en producción abortan si el gateway no está en loopback. |
 | `scripts/verificar-bucket.sh`, `scripts/reparar-bucket-evidencias.sh` | Comprueban el bucket de la migración 226 y, si falta, lo crean aplicando solo ese bloque de la 226 (sin editarla ni tocar `core.schema_migraciones`). |
 | `servicio-procesos/crear_primer_titular.py`, `scripts/crear-primer-titular.sh` | Alta del primer Administrador Titular sin SMTP y sin cuentas de prueba. |
+| `scripts/migrar.sh --hasta N`, `MIGRAR_HASTA=N` en `scripts/levantar.sh` | Migrar solo hasta la N (en servidor nuevo: `MIGRAR_HASTA=250`) para poder cargar las capas antes de la 251. |
+| `db/cargador/capas_oficiales.txt`, `extraer_capas_geoportal01.py`, `cargar_capas_extraidas.py` | **Opción B**: extracción limpia (solo lectura) de capas, geometrías, simbología y rasters-metadatos desde geoportal01 y carga en INFOCAM, sin personas, perfiles, dictámenes ni mediciones. |
+| `servicio-procesos/crear_cuentas_temporales.py`, `scripts/crear-cuentas-temporales.sh` | **Temporal**: alta de las 6 cuentas de arranque (1 Titular, 1 Administrador, 2 Auditores, 2 Capturistas) sin SMTP, con `<clave_base>N`. |
 | Etiqueta | «Base de datos» → «Documento técnico» en el selector de anexos del drawer «Datos» y en la guía del perfil. |
 
 ## 0 · [Tu PC] Revisar y confirmar los cambios (tú haces el commit)
+
+El primer paquete (contenedor web, producción, primer Titular, bucket) ya está en `origin/main` (commit `583be59`). Este segundo paquete agrega la **Opción B** y las **cuentas temporales** (26-dic-2026):
 
 ```powershell
 cd D:\SESIM\Back
 git status
 git diff --stat
 # Agrega SOLO estos archivos (no uses 'git add -A': en tu carpeta hay otros archivos sin versionar, p. ej. los scripts de semaforizacion):
-git add docker-compose.sesim.override.yml docker-compose.sesim.yml docs/ambientes.md env front/scripts/pruebas-b3p2-datos-reales.test.mjs front/scripts/pruebas-b3p3-cierre-front.test.mjs front/src/components/perfiles/administradora/AdministradorLayout.jsx front/src/lib/sesim/datosMedicion.js scripts/levantar.sh scripts/verificar.sh servicio-procesos/Dockerfile docs/despliegue-infocam.md front/.dockerignore front/Dockerfile front/nginx front/scripts/pruebas-b4-despliegue-infocam.test.mjs scripts/crear-primer-titular.sh scripts/reparar-bucket-evidencias.sh scripts/verificar-bucket.sh servicio-procesos/crear_primer_titular.py servicio-procesos/pruebas/prueba_primer_titular.py
+git add scripts/migrar.sh scripts/levantar.sh servicio-procesos/Dockerfile docs/despliegue-infocam.md db/cargador/capas_oficiales.txt db/cargador/extraer_capas_geoportal01.py db/cargador/cargar_capas_extraidas.py servicio-procesos/crear_cuentas_temporales.py servicio-procesos/pruebas/prueba_cuentas_temporales.py scripts/crear-cuentas-temporales.sh front/scripts/pruebas-b4p2-opcion-b-cuentas.test.mjs
 git status --short    # lo que siga con '??' quedo fuera del commit a proposito
-# Los scripts nuevos deben quedar ejecutables en el repositorio (Windows no guarda ese permiso):
-git update-index --chmod=+x scripts/verificar-bucket.sh scripts/reparar-bucket-evidencias.sh scripts/crear-primer-titular.sh
-git ls-files -s scripts/verificar-bucket.sh scripts/reparar-bucket-evidencias.sh scripts/crear-primer-titular.sh   # deben empezar con 100755
-git commit -m "Despliegue INFOCAM: contenedor web, produccion sin SMTP, primer Titular, verificacion del bucket de evidencias, etiqueta Documento tecnico"
+git update-index --chmod=+x scripts/crear-cuentas-temporales.sh
+git ls-files -s scripts/crear-cuentas-temporales.sh   # debe empezar con 100755
+git commit -m "Despliegue INFOCAM: migrar --hasta, extraccion y carga limpia de capas (opcion B), cuentas temporales de arranque"
 git push origin main
 git log -1 --oneline        # anota este numero de commit
 ```
@@ -67,31 +71,58 @@ Guarda una copia del `.env` en el gestor de contraseñas institucional (fuera de
 
 Si INFOCAM necesita que la web escuche en otro puerto (por ejemplo, 8080), edita `WEB_PORT` en `.env` **antes** de levantar (o después, y corre `docker compose -f docker-compose.sesim.yml --env-file .env up -d web`). El Nginx externo debe reenviar a ese puerto de esta máquina.
 
-## 3 · [VM INFOCAM] Levantar
+## 3 · [VM INFOCAM] Levantar (hasta la migración 250)
 
 ```bash
 cd ~/SESIM_Backend
-bash scripts/levantar.sh
+MIGRAR_HASTA=250 bash scripts/levantar.sh
 ```
 
-La primera vez tarda varios minutos (construye `db`, `servicio-procesos` y `web`). Orden interno: base de datos → servicios → espera del esquema `storage` → migraciones (`migrar.sh`) → verificación del bucket `evidencias` → resumen.
+La primera vez tarda varios minutos (construye `db`, `servicio-procesos` y `web`). Orden interno: base de datos → servicios → espera del esquema `storage` → migraciones **hasta la 250** (`migrar.sh --hasta 250`) → verificación del bucket `evidencias` → resumen. Con `MIGRAR_HASTA=250` la base queda con la 099→250 aplicadas y **sin tocar la 251**, que necesita datos (ver 3.1). Más adelante, para aplicar la 251→265, basta `bash scripts/migrar.sh` (sin `--hasta`).
 
 La llave `ANON_KEY` queda **dentro del paquete del front** (es pública por diseño, pero se fija al compilar). Si algún día regeneras claves, reconstruye la imagen: `docker compose -f docker-compose.sesim.yml --env-file .env build --no-cache web && docker compose -f docker-compose.sesim.yml --env-file .env up -d web`.
 
-### 3.1 · ⚠ La migración 251 necesita datos que NO vienen en el repositorio (decisión pendiente)
+### 3.1 · Opción B (decidida): base limpia + carga de capas y geometrías desde geoportal01
 
-La **251** (renumeración `E4SegVial01/02 → DSin01/02`) comprueba que existan las capas `DSin01` y `DSin02` y que sus elementos en `core.capa_vector` coincidan con los de `E4SegVial01/02`. Esas capas y los 490,224 elementos geográficos **no se crean con migraciones** (las capas `DSin*` no aparecen en ninguna migración anterior a la 251 y los elementos se cargan fuera de las migraciones: el cargador del Ciclo 9, `db/cargador/cargar_geometrias_ciclo9.py`, usa archivos que viven fuera del repositorio; de dónde salieron `DSin01/02` en geoportal01 no consta en el repositorio). En una base vacía, `levantar.sh` se detiene en la 251 con:
+**Por qué hace falta.** La **251** (`E4SegVial01/02 → DSin01/02`) exige que existan las capas `DSin01` y `DSin02` y que sus elementos en `core.capa_vector` coincidan en número y kilómetros con los de `E4SegVial01/02`. Ninguna migración crea esas capas ni los 490,224 elementos del catálogo (se cargaron fuera de las migraciones; las capas `DSin*` solo se citan desde la 251). En una base vacía la 251 se detiene con `ERROR:  251: faltan capas …; no se cambia nada.`
 
-```
-ERROR:  251: faltan capas (E4SegVial01, E4SegVial02, DSin01 o DSin02); no se cambia nada.
-```
+**Qué archivos de origen hacen falta: ninguno nuevo.** La ruta B lee **directamente la base de geoportal01** (solo lectura). Los archivos originales (`Arquitectura de datos\data\capa_vector_atributos.csv.gz`, `data\GEOJSON`, `SESIM_dataset_2026-12-07\capas\DSin01.geojson` y `DSin02.geojson`) existen en tu PC y solo servirían para la ruta antigua (`cargar_geometrias_ciclo9.py`), que no se usa aquí. Lo que sí es necesario: acceso a geoportal01 con el repositorio actualizado (`git pull`), y un medio permitido para llevar la carpeta de extracción hasta `svr-peotdu-app02` (no verificado qué conectividad hay entre ambos).
 
-Qué pasa en ese caso (probado en una emulación local, ver el informe): quedan aplicadas la 099→250, la 251 no cambia nada (corre en una transacción), y al cargar los datos y volver a correr `bash scripts/migrar.sh` se aplican la 251→265. Pero **cómo llevar los datos a INFOCAM es una decisión tuya** (no la tomé):
+**Qué se extrae y qué NO.** Se extraen: las 87 capas del catálogo (lista en `db/cargador/capas_oficiales.txt`, idéntica a la migración 212) + `DSin01` y `DSin02`; sus elementos de `core.capa_vector` con su mismo id; los polígonos de `core.unidad_territorial_geom`; la simbología de las capas; el historial `capa_version` de `DSin01/02` **sin la columna de usuario**; y, si existen, los metadatos de `rast.capa_raster` y `rast.capa_raster_clase`. **Nunca** se leen `auth.users`, `core.perfil`, invitaciones, dictámenes, mediciones, evidencias, hallazgos, rechazos, bitácora ni Storage; solo se cuentan y el conteo queda en `manifest.json`. Cualquier capa de geoportal01 que no esté en la lista (p. ej. de prueba) queda fuera y se nombra en el manifiesto.
 
-* **Opción A — copia de la base de geoportal01.** Se respalda y se restaura la base completa (esquema + datos). Trae todo lo que ya existe, incluidas cuentas (`auth.users`) y perfiles de prueba, que habría que depurar antes de abrir al público. *No verificado.*
-* **Opción B — base limpia + carga de datos.** Se migra hasta la 250, se cargan capas y elementos con el cargador y se migra el resto. Requiere los archivos de origen del cargador (`capa_vector_atributos.csv.gz` y los GeoJSON) y saber cómo se crearon `DSin01/02` en geoportal01. *No verificado.*
+**Secuencia exacta**
 
-Hasta que decidas, el resto de esta guía (verificación, bucket, primer Titular, pruebas) se puede hacer con la base en el estado 099→250.
+1. **[VM INFOCAM]** Pasos 1–3 de esta guía: clonar, generar `.env`, y `MIGRAR_HASTA=250 bash scripts/levantar.sh`. Comprobar: `bash scripts/migrar.sh --estado` → *Aplicadas: 78* (24 de `initdb` + 54), la última es la 250; `bash scripts/verificar-bucket.sh` → OK.
+2. **[geoportal01]** Actualizar el repositorio y extraer (solo lectura; la carpeta de salida debe ser nueva):
+
+   ```bash
+   cd ~/SESIM_Backend && git pull
+   python3 db/cargador/extraer_capas_geoportal01.py --salida ~/extraccion_capas_$(date +%Y%m%d)
+   cd ~/extraccion_capas_$(date +%Y%m%d) && sha256sum -c SHA256SUMS      # todo debe decir OK
+   ```
+
+   Al final imprime capas extraídas, elementos de `capa_vector` y «filas que se dejaron fuera sin leerlas». Anota esos números.
+3. **Llevar la carpeta completa** (con `manifest.json` y `SHA256SUMS`) a `~/extraccion_capas_AAAAMMDD` en `svr-peotdu-app02` por el medio que INFOCAM permita (por ejemplo `tar czf` + copia por `scp`; no pegues contraseñas en ningún chat). En la VM: `cd ~/extraccion_capas_AAAAMMDD && sha256sum -c SHA256SUMS`.
+4. **[VM INFOCAM]** Ensayo (no guarda nada) y, si cuadra, carga real:
+
+   ```bash
+   cd ~/SESIM_Backend
+   python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_AAAAMMDD             # ENSAYO: deshace al final
+   python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_AAAAMMDD --aplicar   # guarda (todo o nada)
+   ```
+
+   Se niega a correr si la última migración no es exactamente la 250, si `core.capa_vector` o `core.unidad_territorial_geom` ya traen filas, si falta alguna de las 87 capas o si `DSin01/02` ya existen. Verifica por capa que lo cargado = lo extraído = `core.capa.n_elementos`, y muestra el **pronóstico de la 251** (elementos y km de `E4SegVial01/02` contra `DSin01/02`): deben salir iguales antes de seguir. Si algo no cuadra, aborta y no guarda nada.
+5. **[VM INFOCAM]** Terminar las migraciones y verificar:
+
+   ```bash
+   bash scripts/migrar.sh              # aplica la 251 → 265
+   bash scripts/migrar.sh --estado     # Aplicadas: 91   Pendientes: 0
+   bash scripts/verificar.sh
+   bash scripts/verificar-bucket.sh    # bucket 'evidencias' (migración 226)
+   ```
+6. **[VM INFOCAM]** Solo si el extractor produjo rasters (`manifest.json` → `rasters_extraidos` > 0): `python3 db/cargador/cargar_capas_extraidas.py --entrada ~/extraccion_capas_AAAAMMDD --fase rasters` (ensayo) y luego con `--aplicar`. Esto carga **solo los metadatos** de rasters; los archivos GeoTIFF no están en la base y su publicación queda **pendiente de decisión**.
+
+**Qué no se llevó (a propósito).** `auth.users`, perfiles, invitaciones, dictámenes, mediciones, evidencias, bitácora previa (la auditoría automática de las capas cargadas queda como «sistema», sin usuario). El estatus (`vigente_*`) y `activo` de las capas del catálogo **salen de las migraciones**, no de geoportal01; `DSin01/02` conservan el estatus de geoportal01, que es lo que necesita el tablero público. Las diferencias de metadatos o estatus entre ambos servidores se **informan**, no se corrigen.
 
 ## 4 · [VM INFOCAM] Verificar
 
@@ -109,20 +140,55 @@ Si el bucket falta o está mal configurado (pasa si el esquema `storage` aún no
 bash scripts/reparar-bucket-evidencias.sh      # idempotente; vuelve a verificar al terminar
 ```
 
-## 5 · [VM INFOCAM] Crear el primer Administrador Titular (sin SMTP, sin cuentas de prueba)
+## 5 · [VM INFOCAM] Crear cuentas de arranque (sin SMTP, sin cuentas de prueba)
+
+Elige **una** de las dos rutas (no las dos: ambas se niegan si ya hay un Titular activo).
+
+### 5.A · Seis cuentas temporales (arranque decidido el 26-dic-2026)
+
+```bash
+cd ~/SESIM_Backend
+bash scripts/crear-cuentas-temporales.sh
+```
+
+Pide una **clave base** dos veces por teclado (sin eco; mínimo 10 caracteres; sin espacios en los extremos; no puede ser un correo). Crea, en una sola operación todo-o-nada, estas seis cuentas (ámbito estatal) con la contraseña `<clave_base>` + su número:
+
+| N | Correo | Rol |
+|---|---|---|
+| 1 | `sesimadmintitular@gmail.com` | Administrador Titular |
+| 2 | `sesimadmin@gmail.com` | Administrador |
+| 3 | `sesimauditor1@gmail.com` | Auditor |
+| 4 | `sesimauditor2@gmail.com` | Auditor |
+| 5 | `sesimcapturista1@gmail.com` | Capturista |
+| 6 | `sesimcapturista2@gmail.com` | Capturista |
+
+Ejemplo: si la clave base fuera `X`, la cuenta 3 entra con `X3`. Al terminar imprime solo la tabla **correo + rol + número**; la clave base **no se imprime, no se guarda en ningún archivo ni en el repositorio** y no pasa por argumentos ni variables de entorno. Se niega si ya existe un Administrador Titular activo o si alguno de los seis correos ya existe, y si GoTrue o la base fallan a la mitad retira lo creado (no queda nada a medias). No corre `seed_dev.py` (que se niega en producción) y no necesita correo. Debes tener `APP_ENV=produccion` en el `.env`.
+
+Avisos de seguridad: **quien conozca una contraseña conoce las otras cinco** (solo cambia el número final); por eso estas cuentas son temporales. No las uses para datos reales más allá del arranque, no las compartas por chat ni por correo, y retira las de Gmail en cuanto INFOCAM entregue los correos institucionales.
+
+**Paso limpio para dar de baja las temporales (cuando haya correos oficiales)**
+
+1. Entra como Titular temporal (cuenta 1) → Administración → Usuarios/Invitaciones → emite una invitación al **Titular definitivo** (rol Administrador Titular). El enlace se muestra **una sola vez**; entrégalo por otro medio.
+2. El Titular definitivo canjea la invitación (abre el enlace, fija su contraseña) y entra.
+3. El Titular definitivo da de alta con invitaciones a las personas definitivas (Administrador, Auditores, Capturistas).
+4. Una vez comprobado que cada persona definitiva entra, el Titular definitivo pulsa **«Dar de baja»** en cada cuenta temporal (las 6). La baja es **lógica**: el perfil queda inactivo y GoTrue bloquea el inicio de sesión; no se borra nada (la bitácora y las capturas hechas conservan su autor). Un Titular no puede darse de baja a sí mismo ni dar de baja al último Titular activo, por eso el Titular definitivo debe existir y estar activo antes de bajar la cuenta 1.
+5. Los seis correos temporales quedan ocupados (no se pueden reutilizar para otra invitación); es lo esperado.
+6. Comprobación **[VM INFOCAM]**: `docker exec supabase-db psql -U postgres -c "select u.email, p.rol, p.activo from core.perfil p join auth.users u on u.id = p.id_usuario order by p.rol, u.email"` — las 6 temporales deben decir `f` en `activo`. No verificado en el servidor real.
+
+### 5.B · Un solo Titular con correo institucional (alternativa)
 
 ```bash
 cd ~/SESIM_Backend
 bash scripts/crear-primer-titular.sh "correo.institucional@campeche.gob.mx" "Nombre Apellido"
 ```
 
-Pide la contraseña **dos veces por teclado** (sin eco; mínimo 10 caracteres; no puede ser el correo). Se niega si ya existe un Titular activo o el correo ya existe. No corre `seed_dev.py`, que se niega a correr en producción. Las demás personas se dan de alta con invitaciones desde la plataforma (el enlace de la invitación se muestra una sola vez en pantalla y se entrega por otro medio, porque no hay correo todavía).
+Pide la contraseña **dos veces por teclado** (sin eco; mínimo 10 caracteres; no puede ser el correo). Se niega si ya existe un Titular activo o el correo ya existe. Las demás personas se dan de alta con invitaciones desde la plataforma (el enlace de la invitación se muestra una sola vez en pantalla y se entrega por otro medio, porque no hay correo todavía).
 
 ## 6 · Pruebas en vivo
 
 1. **[VM INFOCAM]** `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1/healthz` → `200`. `curl -s http://127.0.0.1/supabase/ -o /dev/null -w "%{http_code}\n"` → `404`.
 2. **[Tu PC]** navegador en `https://sesim.campeche.gob.mx/`: carga el portal público y el mapa (necesita Internet: ver «Dependencias externas»).
-3. Entrar con el Titular creado en el paso 5 → Administración.
+3. Entrar con el Titular creado en el paso 5 (cuenta 1 de 5.A, o la de 5.B) → Administración.
 4. Cambiar la contraseña con la sesión abierta (funciona con `REQUIRE_REAUTHENTICATION=false`).
 5. Emitir una invitación de prueba a otra cuenta propia, copiar el enlace, abrirlo en una ventana privada y canjearlo.
 6. Subir un anexo (PDF, JPG o PNG de hasta 10 MB) a una medición: en el selector debe verse **«Documento técnico»**.
@@ -140,10 +206,10 @@ Studio (administración de la base) no está publicado. Desde tu PC, con túnel 
 * **Imágenes base** (`node:22-alpine`, `nginx:1.27-alpine`): se descargan de Docker Hub al construir; si INFOCAM bloquea Docker Hub la construcción falla y habría que pedir un espejo.
 * **Supavisor** está declarado en el compose vendorizado pero `levantar.sh` no lo arranca; no uses `docker compose up` sin lista de servicios (intentaría publicar el 5432).
 
-## Revertir (en tu PC, antes del commit; solo toca los archivos de este despliegue)
+## Revertir (en tu PC, antes del commit; solo toca los archivos de este segundo paquete)
 
 ```powershell
-git restore docker-compose.sesim.override.yml docker-compose.sesim.yml docs/ambientes.md env front/scripts/pruebas-b3p2-datos-reales.test.mjs front/scripts/pruebas-b3p3-cierre-front.test.mjs front/src/components/perfiles/administradora/AdministradorLayout.jsx front/src/lib/sesim/datosMedicion.js scripts/levantar.sh scripts/verificar.sh servicio-procesos/Dockerfile
-git clean -n docs/despliegue-infocam.md front/.dockerignore front/Dockerfile front/nginx front/scripts/pruebas-b4-despliegue-infocam.test.mjs scripts/crear-primer-titular.sh scripts/reparar-bucket-evidencias.sh scripts/verificar-bucket.sh servicio-procesos/crear_primer_titular.py servicio-procesos/pruebas/prueba_primer_titular.py      # lista lo que borraria (sin borrar)
-git clean -f docs/despliegue-infocam.md front/.dockerignore front/Dockerfile front/nginx front/scripts/pruebas-b4-despliegue-infocam.test.mjs scripts/crear-primer-titular.sh scripts/reparar-bucket-evidencias.sh scripts/verificar-bucket.sh servicio-procesos/crear_primer_titular.py servicio-procesos/pruebas/prueba_primer_titular.py      # borra esos archivos nuevos (solo si estas segura)
+git restore scripts/migrar.sh scripts/levantar.sh servicio-procesos/Dockerfile docs/despliegue-infocam.md     # archivos que ya existian: vuelven al ultimo commit
+git clean -n db/cargador/capas_oficiales.txt db/cargador/extraer_capas_geoportal01.py db/cargador/cargar_capas_extraidas.py servicio-procesos/crear_cuentas_temporales.py servicio-procesos/pruebas/prueba_cuentas_temporales.py scripts/crear-cuentas-temporales.sh front/scripts/pruebas-b4p2-opcion-b-cuentas.test.mjs      # lista lo que borraria (sin borrar)
+git clean -f db/cargador/capas_oficiales.txt db/cargador/extraer_capas_geoportal01.py db/cargador/cargar_capas_extraidas.py servicio-procesos/crear_cuentas_temporales.py servicio-procesos/pruebas/prueba_cuentas_temporales.py scripts/crear-cuentas-temporales.sh front/scripts/pruebas-b4p2-opcion-b-cuentas.test.mjs      # borra esos archivos nuevos (solo si estas segura)
 ```
